@@ -1,7 +1,9 @@
-"""Steady-state cycling power model (Martin et al., 1998).
+"""Steady-state cycling power model (Martin et al., 1998), JAX-backed.
 
-NumPy implementation for Phase 0 / 1. Migrate to JAX in Phase 2 once
-``numpyro`` calibration needs autodiff through the forward solve.
+The forward map ``power_required(v, ...)`` is closed-form. The inverse
+``speed_from_power(P, ...)`` is solved by a fixed-iteration Newton step so
+the whole pipeline is autodiff-friendly — gradients w.r.t. ``mass``, ``crr``,
+``cda``, ``slope``, and ``wind_along`` all flow through.
 
 Reference: Martin, J.C. et al. (1998) "Validation of a Mathematical Model
 for Road Cycling Power." J. Appl. Biomech. 14(3):276-291.
@@ -9,8 +11,10 @@ for Road Cycling Power." J. Appl. Biomech. 14(3):276-291.
 
 from __future__ import annotations
 
-import numpy as np
-from numpy.typing import ArrayLike, NDArray
+import jax
+import jax.numpy as jnp
+from jax import Array
+from jax.typing import ArrayLike
 
 from paceline.core.constants import (
     AIR_DENSITY_SEA_LEVEL,
@@ -19,79 +23,84 @@ from paceline.core.constants import (
 )
 
 
+@jax.jit
 def power_required(
     v: ArrayLike,
     slope: ArrayLike,
     wind_along: ArrayLike = 0.0,
-    mass: float = 75.0,
+    mass: ArrayLike = 75.0,
     crr: ArrayLike = 0.005,
     cda: ArrayLike = 0.32,
-    rho: float = AIR_DENSITY_SEA_LEVEL,
-    drivetrain_eff: float = DRIVETRAIN_EFFICIENCY,
-) -> NDArray[np.float64]:
-    """Power at the pedals to hold ground speed ``v`` (m/s).
+    rho: ArrayLike = AIR_DENSITY_SEA_LEVEL,
+    drivetrain_eff: ArrayLike = DRIVETRAIN_EFFICIENCY,
+) -> Array:
+    """Power at the pedals (W) to hold ground speed ``v`` (m/s).
 
-    ``slope`` is the road grade as a fraction (rise/run); small-angle
-    approximation is **not** used.
-
-    ``wind_along`` is wind component along the direction of travel: positive
-    = headwind, negative = tailwind, m/s.
+    ``slope`` is the road grade as a fraction (rise/run). ``wind_along`` is
+    the wind component along the direction of travel: positive = headwind,
+    negative = tailwind, m/s. ``v_air * |v_air|`` keeps the aero term signed,
+    so a strong tailwind correctly reduces (or reverses) the drag term.
     """
-    v = np.asarray(v, dtype=np.float64)
-    slope = np.asarray(slope, dtype=np.float64)
-    wind_along = np.asarray(wind_along, dtype=np.float64)
+    v = jnp.asarray(v)
+    slope = jnp.asarray(slope)
+    wind_along = jnp.asarray(wind_along)
 
-    theta = np.arctan(slope)
+    theta = jnp.arctan(slope)
     v_air = v + wind_along
 
-    f_roll = np.asarray(crr) * mass * GRAVITY * np.cos(theta)
-    f_aero = 0.5 * rho * np.asarray(cda) * v_air * np.abs(v_air)
-    f_grav = mass * GRAVITY * np.sin(theta)
+    f_roll = crr * mass * GRAVITY * jnp.cos(theta)
+    f_aero = 0.5 * rho * cda * v_air * jnp.abs(v_air)
+    f_grav = mass * GRAVITY * jnp.sin(theta)
 
     p_wheel = (f_roll + f_aero + f_grav) * v
-    return np.asarray(p_wheel / drivetrain_eff, dtype=np.float64)
+    return p_wheel / drivetrain_eff
 
 
+@jax.jit
 def speed_from_power(
-    power: float,
-    slope: float,
-    wind_along: float = 0.0,
-    mass: float = 75.0,
-    crr: float = 0.005,
-    cda: float = 0.32,
-    rho: float = AIR_DENSITY_SEA_LEVEL,
-    drivetrain_eff: float = DRIVETRAIN_EFFICIENCY,
-    *,
-    v_lo: float = 0.1,
-    v_hi: float = 30.0,
-    tol: float = 1e-4,
-    max_iter: int = 100,
-) -> float:
+    power: ArrayLike,
+    slope: ArrayLike,
+    wind_along: ArrayLike = 0.0,
+    mass: ArrayLike = 75.0,
+    crr: ArrayLike = 0.005,
+    cda: ArrayLike = 0.32,
+    rho: ArrayLike = AIR_DENSITY_SEA_LEVEL,
+    drivetrain_eff: ArrayLike = DRIVETRAIN_EFFICIENCY,
+) -> Array:
     """Invert the power model: ground speed (m/s) for a given pedal power.
 
-    Bracketed bisection. Power is monotonic in ``v`` for forward motion, so
-    a single root exists in ``[v_lo, v_hi]`` whenever the rider can sustain
-    the gradient at all (otherwise raises).
+    Fixed-count Newton iteration. ``power_required`` is monotonically
+    increasing in ``v`` for the regime we care about (forward motion, no
+    catastrophic tailwinds), so Newton from a 5 m/s seed converges in a
+    handful of steps. Gradients flow through the unrolled iteration.
     """
-    def residual(v: float) -> float:
-        return float(power_required(v, slope, wind_along, mass, crr, cda, rho, drivetrain_eff)) - power
+    power = jnp.asarray(power)
 
-    f_lo = residual(v_lo)
-    f_hi = residual(v_hi)
-    if f_lo * f_hi > 0:
-        raise ValueError(
-            f"power={power} W not bracketed in v=[{v_lo},{v_hi}] m/s on slope={slope}"
-        )
+    def residual(v: Array) -> Array:
+        return power_required(v, slope, wind_along, mass, crr, cda, rho, drivetrain_eff) - power
 
-    lo, hi = v_lo, v_hi
-    for _ in range(max_iter):
-        mid = 0.5 * (lo + hi)
-        f_mid = residual(mid)
-        if abs(f_mid) < tol or (hi - lo) < tol:
-            return mid
-        if f_lo * f_mid < 0:
-            hi = mid
-        else:
-            lo = mid
-            f_lo = f_mid
-    return 0.5 * (lo + hi)
+    d_residual = jax.grad(residual)
+
+    def step(v: Array, _: None) -> tuple[Array, None]:
+        v_next = v - residual(v) / d_residual(v)
+        v_next = jnp.maximum(v_next, 1e-3)  # keep solver in the physical branch
+        return v_next, None
+
+    v0 = jnp.asarray(5.0)
+    v_final, _ = jax.lax.scan(step, v0, None, length=20)
+    return v_final
+
+
+@jax.jit
+def normalized_power(power_series_1hz: ArrayLike) -> Array:
+    """Coggan's Normalized Power on 1 Hz pedal-power samples.
+
+    4th-root of the mean of the 4th-power of a 30-second rolling mean —
+    the standard severity proxy used in cycling. Assumes 1 Hz sampling
+    (Garmin / Wahoo / Strava default); resample first if your source is
+    at another rate.
+    """
+    p = jnp.asarray(power_series_1hz)
+    kernel = jnp.full((30,), 1.0 / 30.0)
+    rolled = jnp.convolve(p, kernel, mode="valid")
+    return jnp.power(jnp.mean(jnp.power(rolled, 4)), 0.25)
