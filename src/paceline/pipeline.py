@@ -69,7 +69,10 @@ def calibrate_ride(
 
     n = len(segs)
     if winds_along is None:
-        winds_along = np.zeros(n, dtype=float)
+        if "mean_wind_along" in segs.columns:
+            winds_along = segs["mean_wind_along"].to_numpy(dtype=float)
+        else:
+            winds_along = np.zeros(n, dtype=float)
     elif winds_along.shape != (n,):
         raise ValueError(f"winds_along shape {winds_along.shape} != ({n},)")
 

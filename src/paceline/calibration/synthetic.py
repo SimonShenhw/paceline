@@ -133,6 +133,8 @@ def synthesize_track(
     mass: float = 75.0,
     target_power_w: float = 200.0,
     power_jitter_w: float = 25.0,
+    wind_speed_ms: float = 0.0,
+    wind_dir_from_deg: float = 0.0,
     seed: int = 0,
 ) -> SyntheticTrack:
     """Generate per-second GPS-shaped records for an out-and-back ride.
@@ -164,6 +166,13 @@ def synthesize_track(
         50.0, 600.0,
     )
 
+    # Headwind component along travel direction. The route runs due north
+    # (bearing 0° outbound, 180° return); compass-projected wind flips
+    # sign on the way back automatically.
+    angle_rad = np.deg2rad(wind_dir_from_deg)
+    wind_along_outbound = float(wind_speed_ms * np.cos(angle_rad))
+    wind_along_inbound = -wind_along_outbound
+
     deg_per_m_lat = 1.0 / 111_320.0
     t0 = datetime(2025, 6, 1, 8, 0, 0, tzinfo=timezone.utc)
     timestamps = [t0 + timedelta(seconds=int(i)) for i in range(n_seconds)]
@@ -171,6 +180,7 @@ def synthesize_track(
     lon = np.full(n_seconds, start_lon)
     altitude = np.zeros(n_seconds)
     speeds = np.zeros(n_seconds)
+    wind_along = np.zeros(n_seconds)
     surfaces_per_sec: list[str] = ["asphalt_smooth"] * n_seconds
 
     d_route = 0.0           # 0..one_way_m, distance from start along the road
@@ -181,11 +191,13 @@ def synthesize_track(
         slope_local = direction * float(_slope(d_route))
         surf = surface_at(d_route)
         crr = crr_true_by_surface[surf]
-        v = float(speed_from_power(powers_w[i], slope_local, 0.0, mass, crr, cda_true))
+        wind_local = wind_along_outbound if direction == 1 else wind_along_inbound
+        v = float(speed_from_power(powers_w[i], slope_local, wind_local, mass, crr, cda_true))
 
         speeds[i] = v
         altitude[i] = float(_elevation(d_route))
         lat[i] = start_lat + d_route * deg_per_m_lat
+        wind_along[i] = wind_local
         surfaces_per_sec[i] = surf
 
         d_next = d_route + direction * v
@@ -205,6 +217,7 @@ def synthesize_track(
             "altitude": altitude[:finished_at],
             "speed": speeds[:finished_at],
             "power": powers_w[:finished_at],
+            "wind_along": wind_along[:finished_at],
             "surface": surfaces_per_sec[:finished_at],
         },
         index=pd.DatetimeIndex(timestamps[:finished_at], name="timestamp"),

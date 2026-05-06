@@ -23,6 +23,8 @@ MODULES = [
     "paceline.calibration.plots",
     "paceline.pipeline",
     "paceline.weather",
+    "paceline.weather.projection",
+    "paceline.weather.open_meteo",
     "paceline.optim",
     "paceline.optim.drafting",
     "paceline.optim.peloton",

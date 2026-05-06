@@ -82,7 +82,11 @@ def derive_segments(
     boundary_idx[0] = 0
     boundary_idx[-1] = n - 1
 
-    sensor_cols = [c for c in ("speed", "power", "heart_rate", "cadence") if c in ride.columns]
+    sensor_cols = [
+        c
+        for c in ("speed", "power", "heart_rate", "cadence", "wind_along")
+        if c in ride.columns
+    ]
     has_surface_col = "surface" in ride.columns
     rows: list[dict[str, object]] = []
     for k in range(n_seg):
