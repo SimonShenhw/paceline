@@ -72,3 +72,42 @@ def plot_paceline_schedule(
     if save_path:
         fig.savefig(save_path, dpi=120, bbox_inches="tight")
     return fig
+
+
+def plot_position_heatmap(
+    plan: PelotonPlan,
+    *,
+    save_path: Path | str | None = None,
+) -> Figure:
+    """Heatmap of expected paceline position per (rider, segment).
+
+    Cell value is ``Σ_p p · pos[i, s, p]`` — a fractional position from
+    1 (always leading) to N (always at the back). Useful at N>2 where
+    the lead-share bar plot collapses too much information.
+    """
+    import matplotlib.pyplot as plt
+
+    n_r, n_s, n_p = plan.position_shares.shape
+    pos_idx = np.arange(1, n_p + 1, dtype=float)
+    expected_position = np.einsum("isp,p->is", plan.position_shares, pos_idx)
+
+    fig, ax = plt.subplots(figsize=(12, 1.0 + 0.45 * n_r))
+    im = ax.imshow(
+        expected_position,
+        aspect="auto",
+        cmap="viridis_r",
+        vmin=1.0,
+        vmax=float(n_p),
+        interpolation="nearest",
+    )
+    ax.set_yticks(range(n_r))
+    ax.set_yticklabels([r.name for r in plan.riders])
+    ax.set_xlabel("segment index")
+    ax.set_title(f"Expected paceline position (1 = lead, {n_p} = back)")
+    cbar = fig.colorbar(im, ax=ax, fraction=0.025)
+    cbar.set_label("position")
+
+    fig.tight_layout()
+    if save_path:
+        fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    return fig

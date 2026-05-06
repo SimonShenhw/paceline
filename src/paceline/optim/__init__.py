@@ -5,7 +5,7 @@ from paceline.optim.drafting import (
     draft_factor_for_position,
 )
 from paceline.optim.peloton import PelotonPlan, Rider, optimize_pulls
-from paceline.optim.plots import plot_paceline_schedule
+from paceline.optim.plots import plot_paceline_schedule, plot_position_heatmap
 
 __all__ = [
     "DEFAULT_FOLLOWER_FACTOR",
@@ -16,4 +16,5 @@ __all__ = [
     "draft_factor_for_position",
     "optimize_pulls",
     "plot_paceline_schedule",
+    "plot_position_heatmap",
 ]

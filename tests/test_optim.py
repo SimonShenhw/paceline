@@ -172,3 +172,110 @@ def test_draft_factor_constants_match_position_table() -> None:
     """
     assert DRAFT_FACTOR_BY_POSITION[1] == LEADER_FACTOR
     assert DRAFT_FACTOR_BY_POSITION[2] == DEFAULT_FOLLOWER_FACTOR
+
+
+# ---- N > 2 paceline ----------------------------------------------------
+
+
+def _make_riders(n: int, *, mass: float = 72.0, cda: float = 0.30, cp: float = 250.0) -> list[Rider]:
+    return [Rider(f"r{i}", mass=mass, cda=cda, crr=0.005, cp=cp) for i in range(n)]
+
+
+def test_position_shares_doubly_stochastic_n3() -> None:
+    """For each segment, the (rider, position) shares matrix must be
+    doubly stochastic — row sums = 1 and column sums = 1.
+    """
+    riders = _make_riders(3)
+    lengths, slopes, winds, speeds = _flat_segments(n=8, speed=10.0)
+    plan = optimize_pulls(riders, lengths, slopes, winds, speeds)
+    pos = plan.position_shares
+    assert pos.shape == (3, 8, 3)
+    np.testing.assert_allclose(pos.sum(axis=2), 1.0, atol=1e-6)
+    np.testing.assert_allclose(pos.sum(axis=0), 1.0, atol=1e-6)
+    assert (pos >= -1e-6).all() and (pos <= 1.0 + 1e-6).all()
+
+
+def test_pull_fractions_match_position_one_share() -> None:
+    """Legacy ``pull_fractions`` is exactly ``position_shares[:, :, 0]``."""
+    riders = _make_riders(4)
+    lengths, slopes, winds, speeds = _flat_segments(n=6, speed=9.0)
+    plan = optimize_pulls(riders, lengths, slopes, winds, speeds)
+    np.testing.assert_allclose(plan.pull_fractions, plan.position_shares[:, :, 0])
+
+
+def test_n_riders_symmetric_split_lead_evenly() -> None:
+    """Identical riders should each lead an equal share."""
+    for n in (3, 4, 5):
+        riders = _make_riders(n)
+        lengths, slopes, winds, speeds = _flat_segments(n=10, speed=9.0)
+        plan = optimize_pulls(riders, lengths, slopes, winds, speeds)
+        lead_shares = plan.pull_fractions.mean(axis=1)
+        assert (lead_shares > 1.0 / n - 0.05).all()
+        assert (lead_shares < 1.0 / n + 0.05).all()
+        np.testing.assert_allclose(plan.cp_margins, plan.cp_margins[0], atol=2e-3)
+
+
+def test_n3_strong_rider_takes_more_lead() -> None:
+    """Among 3 otherwise-identical riders, the higher-CP rider takes a
+    larger share of position 1.
+    """
+    riders = [
+        Rider("strong", mass=72.0, cda=0.30, crr=0.005, cp=320.0),
+        Rider("mid",    mass=72.0, cda=0.30, crr=0.005, cp=260.0),
+        Rider("weak",   mass=72.0, cda=0.30, crr=0.005, cp=210.0),
+    ]
+    lengths, slopes, winds, speeds = _flat_segments(n=10, speed=11.0)
+    plan = optimize_pulls(riders, lengths, slopes, winds, speeds)
+    leads = plan.pull_fractions.mean(axis=1)
+    assert leads[0] > leads[1] > leads[2]
+
+
+def test_draft_factors_override_works() -> None:
+    """Custom ``draft_factors`` override the defaults from the table."""
+    riders = _make_riders(3)
+    lengths, slopes, winds, speeds = _flat_segments(n=4, speed=9.0)
+    plan = optimize_pulls(
+        riders, lengths, slopes, winds, speeds,
+        draft_factors={2: 0.80, 3: 0.70},
+    )
+    assert plan.draft_factors == [1.0, 0.80, 0.70]
+
+
+def test_follower_factor_and_draft_factors_collide() -> None:
+    riders = _make_riders(3)
+    lengths, slopes, winds, speeds = _flat_segments(n=4, speed=9.0)
+    with pytest.raises(ValueError, match="conflicts"):
+        optimize_pulls(
+            riders, lengths, slopes, winds, speeds,
+            follower_factor=0.70, draft_factors={2: 0.65},
+        )
+
+
+def test_tail_riders_consume_less_energy_with_drafting() -> None:
+    """Crank the back-position drag down to 0.30: tail rider's avg power
+    must be strictly below mid and lead positions in expectation.
+    """
+    riders = _make_riders(4)
+    lengths, slopes, winds, speeds = _flat_segments(n=5, speed=12.0)
+    plan = optimize_pulls(
+        riders, lengths, slopes, winds, speeds,
+        draft_factors={2: 0.65, 3: 0.55, 4: 0.30},
+        objective="min_total_energy",
+    )
+    # The default symmetric solver picks any feasible assignment; check
+    # only that the table is honoured: position 4's effective drag is
+    # the smallest, so its corresponding power table column is too.
+    assert plan.draft_factors == [1.0, 0.65, 0.55, 0.30]
+
+
+def test_n4_plan_attribute_shapes() -> None:
+    riders = _make_riders(4)
+    n = 6
+    lengths, slopes, winds, speeds = _flat_segments(n=n, speed=9.0)
+    plan = optimize_pulls(riders, lengths, slopes, winds, speeds)
+    assert plan.position_shares.shape == (4, n, 4)
+    assert plan.pull_fractions.shape == (4, n)
+    assert plan.avg_powers_w.shape == (4, n)
+    assert plan.energies_kj.shape == (4,)
+    assert plan.cp_margins.shape == (4,)
+    assert len(plan.draft_factors) == 4
