@@ -16,11 +16,13 @@ deferred to phase 3.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
+import pandas as pd
 
-from paceline.core.physics import power_required
+from paceline.core.physics import power_required, speed_from_power
 
 
 @dataclass(frozen=True)
@@ -92,5 +94,126 @@ def synthesize_ride(
         powers=powers_obs,
         true_cda=cda_true,
         true_crr=crr_array,
+        mass=mass,
+    )
+
+
+@dataclass(frozen=True)
+class SyntheticTrack:
+    ride: pd.DataFrame                 # per-second records (load_gpx-shaped)
+    true_cda: float
+    true_crr_by_surface: dict[str, float]
+    surface_zones: list[tuple[float, float, str]] = field(default_factory=list)
+    mass: float = 75.0
+
+
+def _elevation(d: np.ndarray | float, *, hill_amplitude_m: float = 35.0,
+               hill_wavelength_m: float = 4000.0) -> np.ndarray | float:
+    return hill_amplitude_m * np.sin(2 * np.pi * np.asarray(d) / hill_wavelength_m)
+
+
+def _slope(d: np.ndarray | float, *, hill_amplitude_m: float = 35.0,
+           hill_wavelength_m: float = 4000.0) -> np.ndarray | float:
+    """Analytic dE/dd of the elevation function above (capped for safety)."""
+    g = hill_amplitude_m * (2 * np.pi / hill_wavelength_m) * np.cos(
+        2 * np.pi * np.asarray(d) / hill_wavelength_m
+    )
+    return np.clip(g, -0.10, 0.10)
+
+
+def synthesize_track(
+    n_seconds: int = 3600,
+    *,
+    start_lat: float = 40.0,
+    start_lon: float = -105.0,
+    one_way_m: float = 12_000.0,
+    cda_true: float = 0.30,
+    crr_true_by_surface: dict[str, float] | None = None,
+    surface_zones: list[tuple[float, float, str]] | None = None,
+    mass: float = 75.0,
+    target_power_w: float = 200.0,
+    power_jitter_w: float = 25.0,
+    seed: int = 0,
+) -> SyntheticTrack:
+    """Generate per-second GPS-shaped records for an out-and-back ride.
+
+    The route runs ``one_way_m`` along a meridian, peaks at the far end,
+    then returns. Elevation is sinusoidal so the same physical km has the
+    same altitude on the way out and back (slope flips sign on the
+    return leg). Speeds are derived by ``speed_from_power`` at the
+    sampled power and the surface-dependent ``Crr`` along the route.
+    """
+    rng = np.random.default_rng(seed)
+    if crr_true_by_surface is None:
+        crr_true_by_surface = {"asphalt_smooth": 0.0040, "gravel": 0.0120}
+    if surface_zones is None:
+        surface_zones = [
+            (0.0, 0.6 * one_way_m, "asphalt_smooth"),
+            (0.6 * one_way_m, 0.85 * one_way_m, "gravel"),
+            (0.85 * one_way_m, one_way_m, "asphalt_smooth"),
+        ]
+
+    def surface_at(d: float) -> str:
+        for d_lo, d_hi, label in surface_zones:
+            if d_lo <= d < d_hi:
+                return label
+        return surface_zones[-1][2]
+
+    powers_w = np.clip(
+        rng.normal(target_power_w, power_jitter_w, size=n_seconds),
+        50.0, 600.0,
+    )
+
+    deg_per_m_lat = 1.0 / 111_320.0
+    t0 = datetime(2025, 6, 1, 8, 0, 0, tzinfo=timezone.utc)
+    timestamps = [t0 + timedelta(seconds=int(i)) for i in range(n_seconds)]
+    lat = np.zeros(n_seconds)
+    lon = np.full(n_seconds, start_lon)
+    altitude = np.zeros(n_seconds)
+    speeds = np.zeros(n_seconds)
+    surfaces_per_sec: list[str] = ["asphalt_smooth"] * n_seconds
+
+    d_route = 0.0           # 0..one_way_m, distance from start along the road
+    direction = 1           # +1 outbound, -1 returning
+    finished_at = n_seconds
+
+    for i in range(n_seconds):
+        slope_local = direction * float(_slope(d_route))
+        surf = surface_at(d_route)
+        crr = crr_true_by_surface[surf]
+        v = float(speed_from_power(powers_w[i], slope_local, 0.0, mass, crr, cda_true))
+
+        speeds[i] = v
+        altitude[i] = float(_elevation(d_route))
+        lat[i] = start_lat + d_route * deg_per_m_lat
+        surfaces_per_sec[i] = surf
+
+        d_next = d_route + direction * v
+        if direction == 1 and d_next >= one_way_m:
+            direction = -1
+            d_route = one_way_m - (d_next - one_way_m)
+        elif direction == -1 and d_next <= 0.0:
+            finished_at = i + 1
+            break
+        else:
+            d_route = d_next
+
+    df = pd.DataFrame(
+        {
+            "position_lat": lat[:finished_at],
+            "position_lon": lon[:finished_at],
+            "altitude": altitude[:finished_at],
+            "speed": speeds[:finished_at],
+            "power": powers_w[:finished_at],
+            "surface": surfaces_per_sec[:finished_at],
+        },
+        index=pd.DatetimeIndex(timestamps[:finished_at], name="timestamp"),
+    )
+
+    return SyntheticTrack(
+        ride=df,
+        true_cda=cda_true,
+        true_crr_by_surface=dict(crr_true_by_surface),
+        surface_zones=list(surface_zones),
         mass=mass,
     )

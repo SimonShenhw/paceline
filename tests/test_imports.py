@@ -20,6 +20,8 @@ MODULES = [
     "paceline.calibration.model",
     "paceline.calibration.fit",
     "paceline.calibration.synthetic",
+    "paceline.calibration.plots",
+    "paceline.pipeline",
     "paceline.weather",
     "paceline.optim",
     "paceline.api",

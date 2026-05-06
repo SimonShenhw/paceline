@@ -83,6 +83,7 @@ def derive_segments(
     boundary_idx[-1] = n - 1
 
     sensor_cols = [c for c in ("speed", "power", "heart_rate", "cadence") if c in ride.columns]
+    has_surface_col = "surface" in ride.columns
     rows: list[dict[str, object]] = []
     for k in range(n_seg):
         i_lo = int(boundary_idx[k])
@@ -96,6 +97,12 @@ def derive_segments(
         rise = float(alt[i_hi] - alt[i_lo])
         chunk = ride.iloc[i_lo : i_hi + 1]
 
+        if has_surface_col:
+            mode = chunk["surface"].mode()
+            seg_surface = str(mode.iloc[0]) if not mode.empty else default_surface
+        else:
+            seg_surface = default_surface
+
         row: dict[str, object] = {
             "segment_id": k,
             "start_idx": i_lo,
@@ -107,7 +114,7 @@ def derive_segments(
             "start_lon": float(lon[i_lo]),
             "end_lat": float(lat[i_hi]),
             "end_lon": float(lon[i_hi]),
-            "surface": default_surface,
+            "surface": seg_surface,
         }
         for col in sensor_cols:
             row[f"mean_{col}"] = float(chunk[col].mean())

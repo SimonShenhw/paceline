@@ -69,10 +69,13 @@ def speed_from_power(
 ) -> Array:
     """Invert the power model: ground speed (m/s) for a given pedal power.
 
-    Fixed-count Newton iteration. ``power_required`` is monotonically
-    increasing in ``v`` for the regime we care about (forward motion, no
-    catastrophic tailwinds), so Newton from a 5 m/s seed converges in a
-    handful of steps. Gradients flow through the unrolled iteration.
+    Fixed-count Newton iteration. ``power_required(v)`` is non-monotonic
+    on steep downhills — it has a minimum at ``v = sqrt(-(F_roll+F_grav) /
+    (3 * 0.5 * rho * CdA))`` past which it increases again. The initial
+    guess ``v0 = 25 m/s`` puts us safely to the right of the minimum for
+    any physically meaningful slope (max around 12 m/s at -10%), so
+    Newton always descends into the right basin. Gradients flow through
+    the unrolled iteration.
     """
     power = jnp.asarray(power)
 
@@ -86,8 +89,8 @@ def speed_from_power(
         v_next = jnp.maximum(v_next, 1e-3)  # keep solver in the physical branch
         return v_next, None
 
-    v0 = jnp.asarray(5.0)
-    v_final, _ = jax.lax.scan(step, v0, None, length=20)
+    v0 = jnp.asarray(25.0)
+    v_final, _ = jax.lax.scan(step, v0, None, length=25)
     return v_final
 
 
