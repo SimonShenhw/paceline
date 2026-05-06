@@ -1,0 +1,70 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+
+# venv / env managers
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+
+# uv
+uv.lock
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Tests / linting
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Jupyter
+.ipynb_checkpoints/
+notebooks/**/*.ipynb_checkpoints
+
+# Data — never commit raw rides or processed parquets
+data/raw/**
+data/processed/**
+data/external/**
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/README.md
+
+# Models / artifacts
+artifacts/
+mlruns/
+*.pkl
+*.joblib
+*.nc
+*.netcdf
+
+# Secrets
+secrets/
+*.pem
+*.key
+strava_token.json
+.env.secret
+
+# OS
+*.log
+*.tmp
