@@ -24,6 +24,9 @@ MODULES = [
     "paceline.pipeline",
     "paceline.weather",
     "paceline.optim",
+    "paceline.optim.drafting",
+    "paceline.optim.peloton",
+    "paceline.optim.plots",
     "paceline.api",
 ]
 
