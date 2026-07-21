@@ -20,6 +20,8 @@ def fit_power_likelihood(
     mass: float,
     obs_power: ArrayLike,
     *,
+    rho: float = 1.225,
+    sigma_scale: float = 20.0,
     num_warmup: int = 1000,
     num_samples: int = 1000,
     num_chains: int = 2,
@@ -50,6 +52,8 @@ def fit_power_likelihood(
         surface_idx=surface_idx,
         n_surfaces=n_surfaces,
         mass=mass,
+        rho=rho,
+        sigma_scale=sigma_scale,
         obs_power=obs_power,
     )
     return mcmc

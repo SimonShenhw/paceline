@@ -1,0 +1,300 @@
+"""Calibrate CdA / Crr from a real FIT ride.
+
+Adds the reality layer the synthetic pipeline never needed:
+
+* altitude smoothing (barometric noise → slope noise → watts)
+* segment-level QC: drop coasting, stops, hard accel/decel segments
+  where the steady-state assumption is nonsense
+* Open-Meteo archive weather at the ride's actual time and place —
+  hourly wind projected on each segment's bearing, plus air density
+  from ambient temperature + surface pressure
+
+Run::
+
+    python scripts/calibrate_real_ride.py data/raw/morning_ride.fit --mass 96
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import httpx
+import numpy as np
+import pandas as pd
+
+from paceline.calibration.fit import fit_power_likelihood, to_arviz
+from paceline.calibration.plots import plot_posterior, plot_trace
+from paceline.data import load_fit
+from paceline.data.segments import derive_segments
+from paceline.weather.open_meteo import ARCHIVE_URL, FORECAST_URL
+from paceline.weather.projection import project_wind_along_bearing
+
+R_SPECIFIC_DRY_AIR = 287.05  # J/(kg·K)
+
+
+def fetch_weather(lat: float, lon: float, start_date: str, end_date: str) -> pd.DataFrame:
+    """Hourly wind + temperature + pressure; archive first, forecast fallback."""
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "start_date": start_date,
+        "end_date": end_date,
+        "hourly": "wind_speed_10m,wind_direction_10m,temperature_2m,surface_pressure",
+        "wind_speed_unit": "ms",
+        "timezone": "UTC",
+    }
+    for url in (ARCHIVE_URL, FORECAST_URL):
+        with httpx.Client(timeout=30.0) as client:
+            r = client.get(url, params=params)
+            if r.status_code != 200:
+                continue
+            h = r.json().get("hourly", {})
+            df = pd.DataFrame(
+                {
+                    "wind_speed_ms": h.get("wind_speed_10m", []),
+                    "wind_dir_from_deg": h.get("wind_direction_10m", []),
+                    "temperature_c": h.get("temperature_2m", []),
+                    "surface_pressure_hpa": h.get("surface_pressure", []),
+                },
+                index=pd.DatetimeIndex(pd.to_datetime(h.get("time", []), utc=True), name="timestamp"),
+            )
+            if not df.empty and df["wind_speed_ms"].notna().any():
+                source = "archive" if url == ARCHIVE_URL else "forecast"
+                print(f"  weather source: {source} ({len(df)} hourly records)")
+                return df
+    raise RuntimeError("no weather data from either endpoint")
+
+
+def qc_segments(ride: pd.DataFrame, segs: pd.DataFrame, mass: float) -> pd.DataFrame:
+    """Attach QC stats from the raw per-second slices and filter.
+
+    Keeps segments where the steady-state assumption is defensible:
+    pedaling throughout, no stops, kinetic-energy change small relative
+    to work done.
+    """
+    stats = []
+    for _, row in segs.iterrows():
+        i_lo, i_hi = int(row["start_idx"]), int(row["end_idx"])
+        chunk = ride.iloc[i_lo : i_hi + 1]
+        v = chunk["speed"].astype(float)
+        p = chunk["power"].astype(float)
+        seg_time_s = (chunk.index[-1] - chunk.index[0]).total_seconds()
+
+        v_start = float(v.iloc[:5].mean())
+        v_end = float(v.iloc[-5:].mean())
+        d_ke = 0.5 * mass * (v_end**2 - v_start**2)
+        work = float(p.mean()) * max(seg_time_s, 1.0)
+
+        stats.append(
+            {
+                "coast_frac": float(((v > 2.0) & (p < 20)).mean()),
+                "min_speed": float(v.min()),
+                "ke_ratio": abs(d_ke) / max(abs(work), 1.0),
+                "n_records": len(chunk),
+                "seg_time_s": seg_time_s,
+                "mid_time": chunk.index[len(chunk) // 2],
+            }
+        )
+    segs = segs.join(pd.DataFrame(stats, index=segs.index))
+
+    keep = (
+        (segs["coast_frac"] < 0.10)
+        & (segs["min_speed"] > 1.5)
+        & (segs["ke_ratio"] < 0.20)
+        & (segs["mean_power"] > 60.0)
+        & (segs["mean_speed"] > 3.5)
+        & (segs["n_records"] >= 10)
+        & (segs["slope"].abs() < 0.10)
+    )
+    dropped = {
+        "coasting": int((~(segs["coast_frac"] < 0.10)).sum()),
+        "stops": int((~(segs["min_speed"] > 1.5)).sum()),
+        "accel(KE)": int((~(segs["ke_ratio"] < 0.20)).sum()),
+        "soft-pedal": int((~(segs["mean_power"] > 60.0)).sum()),
+        "slow": int((~(segs["mean_speed"] > 3.5)).sum()),
+    }
+    print(f"  QC: {len(segs)} segments → {int(keep.sum())} kept")
+    print(f"      drop reasons (overlapping): {dropped}")
+    return segs[keep].reset_index(drop=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths", type=Path, nargs="+")
+    parser.add_argument("--mass", type=float, default=96.0,
+                        help="rider + bike + kit total kg (default 96 = 86 body + 10 bike/gear)")
+    parser.add_argument("--segment-m", type=float, default=300.0)
+    parser.add_argument("--sigma-scale", type=float, default=50.0)
+    parser.add_argument("--num-warmup", type=int, default=800)
+    parser.add_argument("--num-samples", type=int, default=800)
+    parser.add_argument("--no-wind", action="store_true", help="skip weather fetch, assume calm")
+    parser.add_argument("--out-dir", type=Path, default=Path("data/processed"))
+    args = parser.parse_args()
+
+    fig_dir = args.out_dir / "figures"
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    results = []
+
+    for path in args.paths:
+        print("=" * 70)
+        print(f"ride: {path.name}   (mass = {args.mass:.1f} kg)")
+        ride = load_fit(path)
+        ride = ride[ride["power"].notna() & ride["speed"].notna()]
+
+        # Barometric altitude → rolling median kills the 1-2 m jitter that
+        # otherwise turns into ±50 W of slope noise at 300 m segments.
+        ride = ride.copy()
+        ride["altitude"] = ride["altitude"].rolling(15, center=True, min_periods=1).median()
+
+        segs = derive_segments(ride, target_length_m=args.segment_m)
+        segs = qc_segments(ride, segs, args.mass)
+        if len(segs) < 20:
+            print("  too few clean segments, skipping")
+            continue
+
+        # --- weather -----------------------------------------------------
+        rho = 1.225
+        winds = np.zeros(len(segs))
+        if not args.no_wind:
+            lat = float(segs["start_lat"].median())
+            lon = float(segs["start_lon"].median())
+            day0 = ride.index.min().strftime("%Y-%m-%d")
+            day1 = ride.index.max().strftime("%Y-%m-%d")
+            wx = fetch_weather(lat, lon, day0, day1)
+
+            mid_times = pd.DatetimeIndex(segs["mid_time"])
+            angle = np.deg2rad(wx["wind_dir_from_deg"].to_numpy())
+            comp = pd.DataFrame(
+                {
+                    "u": wx["wind_speed_ms"].to_numpy() * np.cos(angle),
+                    "v": wx["wind_speed_ms"].to_numpy() * np.sin(angle),
+                    "t": wx["temperature_c"].to_numpy(),
+                    "p": wx["surface_pressure_hpa"].to_numpy(),
+                },
+                index=wx.index,
+            )
+            joint = comp.reindex(comp.index.union(mid_times)).interpolate(method="time").loc[mid_times]
+            speed = np.hypot(joint["u"], joint["v"]).to_numpy()
+            direction = (np.rad2deg(np.arctan2(joint["v"], joint["u"])) + 360.0) % 360.0
+            winds = project_wind_along_bearing(speed, direction, segs["bearing_deg"].to_numpy())
+
+            t_mean = float(joint["t"].mean())
+            p_mean = float(joint["p"].mean())
+            rho = p_mean * 100.0 / (R_SPECIFIC_DRY_AIR * (t_mean + 273.15))
+            print(
+                f"  ambient: {t_mean:.1f} °C, {p_mean:.0f} hPa → rho = {rho:.3f} kg/m³"
+                f"   wind {speed.mean():.1f} m/s avg, along-segment [{winds.min():+.1f}, {winds.max():+.1f}]"
+            )
+
+        # --- fit ----------------------------------------------------------
+        surface_idx = np.zeros(len(segs), dtype=np.int32)  # Boston: all asphalt
+        mcmc = fit_power_likelihood(
+            speeds=segs["mean_speed"].to_numpy(dtype=float),
+            slopes=segs["slope"].to_numpy(dtype=float),
+            winds=np.asarray(winds, dtype=float),
+            surface_idx=surface_idx,
+            n_surfaces=1,
+            mass=args.mass,
+            obs_power=segs["mean_power"].to_numpy(dtype=float),
+            rho=rho,
+            sigma_scale=args.sigma_scale,
+            num_warmup=args.num_warmup,
+            num_samples=args.num_samples,
+            num_chains=2,
+            seed=0,
+        )
+        samples = {k: np.asarray(v) for k, v in mcmc.get_samples().items()}
+
+        cda_med, cda_lo, cda_hi = np.quantile(samples["cda"], [0.5, 0.025, 0.975])
+        crr_med, crr_lo, crr_hi = np.quantile(samples["crr_surface"][:, 0], [0.5, 0.025, 0.975])
+        sig_med = float(np.quantile(samples["sigma"], 0.5))
+        print(f"\n  posterior ({len(segs)} segments):")
+        print(f"    CdA   median {cda_med:.3f}   95% CI [{cda_lo:.3f}, {cda_hi:.3f}]")
+        print(f"    Crr   median {crr_med:.4f}  95% CI [{crr_lo:.4f}, {crr_hi:.4f}]")
+        print(f"    sigma median {sig_med:.1f} W")
+
+        import arviz as az
+
+        idata = to_arviz(mcmc, coords={"surface": ["asphalt"]}, dims={"crr_surface": ["surface"]})
+        summ = az.summary(idata, var_names=["cda", "crr_surface", "sigma"], kind="diagnostics")
+        print(f"    max R-hat {float(summ['r_hat'].max()):.3f}   min ESS {float(summ['ess_bulk'].min()):.0f}")
+
+        stem = path.stem
+        plot_posterior(idata, save_path=fig_dir / f"real_{stem}_posterior.png")
+        plot_trace(idata, save_path=fig_dir / f"real_{stem}_trace.png")
+
+        results.append(
+            {
+                "ride": stem, "n_seg": len(segs), "rho": rho,
+                "cda": (cda_lo, cda_med, cda_hi),
+                "crr": (crr_lo, crr_med, crr_hi),
+                "sigma": sig_med,
+                "arrays": (
+                    segs["mean_speed"].to_numpy(dtype=float),
+                    segs["slope"].to_numpy(dtype=float),
+                    np.asarray(winds, dtype=float),
+                    segs["mean_power"].to_numpy(dtype=float),
+                ),
+            }
+        )
+
+    if len(results) > 1:
+        print("=" * 70)
+        print("cross-ride consistency:")
+        for r in results:
+            print(
+                f"  {r['ride']:<22} n={r['n_seg']:>3}  rho={r['rho']:.3f}"
+                f"  CdA {r['cda'][1]:.3f} [{r['cda'][0]:.3f},{r['cda'][2]:.3f}]"
+                f"  Crr {r['crr'][1]:.4f} [{r['crr'][0]:.4f},{r['crr'][2]:.4f}]"
+                f"  σ {r['sigma']:.0f} W"
+            )
+
+        # --- joint fit: shared CdA/Crr, pooled segments -------------------
+        speeds = np.concatenate([r["arrays"][0] for r in results])
+        slopes = np.concatenate([r["arrays"][1] for r in results])
+        winds_all = np.concatenate([r["arrays"][2] for r in results])
+        powers = np.concatenate([r["arrays"][3] for r in results])
+        n_total = len(speeds)
+        rho_joint = float(np.average([r["rho"] for r in results], weights=[r["n_seg"] for r in results]))
+
+        mcmc_joint = fit_power_likelihood(
+            speeds=speeds,
+            slopes=slopes,
+            winds=winds_all,
+            surface_idx=np.zeros(n_total, dtype=np.int32),
+            n_surfaces=1,
+            mass=args.mass,
+            obs_power=powers,
+            rho=rho_joint,
+            sigma_scale=args.sigma_scale,
+            num_warmup=args.num_warmup,
+            num_samples=args.num_samples,
+            num_chains=2,
+            seed=0,
+        )
+        sj = {k: np.asarray(v) for k, v in mcmc_joint.get_samples().items()}
+        cda_q = np.quantile(sj["cda"], [0.025, 0.5, 0.975])
+        crr_q = np.quantile(sj["crr_surface"][:, 0], [0.025, 0.5, 0.975])
+        sig_q = float(np.quantile(sj["sigma"], 0.5))
+        print(f"\njoint fit ({n_total} segments, rho={rho_joint:.3f}):")
+        print(f"  CdA   median {cda_q[1]:.3f}   95% CI [{cda_q[0]:.3f}, {cda_q[2]:.3f}]")
+        print(f"  Crr   median {crr_q[1]:.4f}  95% CI [{crr_q[0]:.4f}, {crr_q[2]:.4f}]")
+        print(f"  sigma median {sig_q:.1f} W")
+
+        import arviz as az
+
+        idata_j = to_arviz(mcmc_joint, coords={"surface": ["asphalt"]}, dims={"crr_surface": ["surface"]})
+        summ_j = az.summary(idata_j, var_names=["cda", "crr_surface", "sigma"], kind="diagnostics")
+        print(f"  max R-hat {float(summ_j['r_hat'].max()):.3f}   min ESS {float(summ_j['ess_bulk'].min()):.0f}")
+        plot_posterior(idata_j, save_path=fig_dir / "real_joint_posterior.png")
+        np.savez_compressed(
+            args.out_dir / "real_calibration.npz",
+            cda=sj["cda"], crr=sj["crr_surface"][:, 0], sigma=sj["sigma"],
+            rho=rho_joint, mass=args.mass, n_segments=n_total,
+        )
+        print(f"  saved to {args.out_dir / 'real_calibration.npz'}")
+
+
+if __name__ == "__main__":
+    main()

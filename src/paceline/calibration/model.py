@@ -38,13 +38,19 @@ def power_likelihood_model(
     n_surfaces: int,
     mass: float,
     *,
+    rho: float = 1.225,
+    sigma_scale: float = 20.0,
     obs_power: ArrayLike | None = None,
 ) -> None:
     """NumPyro model for the segment-level power likelihood.
 
     All segment arrays must have the same length. ``surface_idx`` indexes
     into the per-surface ``Crr`` vector. Pass ``obs_power=None`` for prior
-    predictive sampling.
+    predictive sampling. ``rho`` is air density (kg/m^3) — compute it from
+    ambient temperature/pressure for real rides, the 1.225 default is the
+    15 °C sea-level standard. ``sigma_scale`` is the HalfNormal prior scale
+    on observation noise; raise it (≈50 W) for real rides where barometric
+    slope error dominates.
     """
     speeds = jnp.asarray(speeds)
     slopes = jnp.asarray(slopes)
@@ -65,9 +71,9 @@ def power_likelihood_model(
     crr_seg = crr_surface[surface_idx] * jnp.exp(crr_eps)
     numpyro.deterministic("crr_segment", crr_seg)
 
-    sigma = numpyro.sample("sigma", dist.HalfNormal(20.0))
+    sigma = numpyro.sample("sigma", dist.HalfNormal(sigma_scale))
 
-    p_pred: Array = power_required(speeds, slopes, winds, mass, crr_seg, cda)
+    p_pred: Array = power_required(speeds, slopes, winds, mass, crr_seg, cda, rho)
     numpyro.deterministic("p_pred", p_pred)
 
     with numpyro.plate("obs_segments", n_seg):

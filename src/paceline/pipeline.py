@@ -34,6 +34,9 @@ def calibrate_ride(
     target_segment_length_m: float = 200.0,
     surface_assigner: Callable[[pd.Series], str] | None = None,
     winds_along: np.ndarray | None = None,
+    rho: float = 1.225,
+    sigma_scale: float = 20.0,
+    segment_filter: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
     num_warmup: int = 800,
     num_samples: int = 800,
     num_chains: int = 2,
@@ -63,6 +66,12 @@ def calibrate_ride(
         segs = segs.copy()
         segs["surface"] = segs.apply(surface_assigner, axis=1)
 
+    if segment_filter is not None:
+        segs = segment_filter(segs)
+        if segs.empty:
+            raise ValueError("segment_filter removed every segment")
+        segs = segs.reset_index(drop=True)
+
     surfaces = sorted(segs["surface"].unique())
     surface_to_idx = {s: i for i, s in enumerate(surfaces)}
     surface_idx = segs["surface"].map(surface_to_idx).to_numpy(dtype=np.int32)
@@ -84,6 +93,8 @@ def calibrate_ride(
         n_surfaces=len(surfaces),
         mass=mass,
         obs_power=segs["mean_power"].to_numpy(dtype=float),
+        rho=rho,
+        sigma_scale=sigma_scale,
         num_warmup=num_warmup,
         num_samples=num_samples,
         num_chains=num_chains,
