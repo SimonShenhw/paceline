@@ -124,11 +124,15 @@ def main() -> None:
     parser.add_argument("paths", type=Path, nargs="+")
     parser.add_argument("--mass", type=float, default=96.0,
                         help="rider + bike + kit total kg (default 96 = 86 body + 10 bike/gear)")
+    parser.add_argument("--masses", type=str, default=None,
+                        help="comma-separated per-file masses (kg), same order as paths; overrides --mass")
     parser.add_argument("--segment-m", type=float, default=300.0)
     parser.add_argument("--sigma-scale", type=float, default=50.0)
     parser.add_argument("--num-warmup", type=int, default=800)
     parser.add_argument("--num-samples", type=int, default=800)
     parser.add_argument("--no-wind", action="store_true", help="skip weather fetch, assume calm")
+    parser.add_argument("--wind-scale", type=float, default=0.6,
+                        help="10 m wind → rider-height factor (log profile, suburban roughness ≈ 0.5-0.7)")
     parser.add_argument("--out-dir", type=Path, default=Path("data/processed"))
     args = parser.parse_args()
 
@@ -136,9 +140,16 @@ def main() -> None:
     fig_dir.mkdir(parents=True, exist_ok=True)
     results = []
 
-    for path in args.paths:
+    if args.masses:
+        masses = [float(x) for x in args.masses.split(",")]
+        if len(masses) != len(args.paths):
+            raise SystemExit(f"--masses has {len(masses)} values for {len(args.paths)} paths")
+    else:
+        masses = [args.mass] * len(args.paths)
+
+    for path, mass in zip(args.paths, masses):
         print("=" * 70)
-        print(f"ride: {path.name}   (mass = {args.mass:.1f} kg)")
+        print(f"ride: {path.name}   (mass = {mass:.1f} kg)")
         ride = load_fit(path)
         ride = ride[ride["power"].notna() & ride["speed"].notna()]
 
@@ -148,7 +159,7 @@ def main() -> None:
         ride["altitude"] = ride["altitude"].rolling(15, center=True, min_periods=1).median()
 
         segs = derive_segments(ride, target_length_m=args.segment_m)
-        segs = qc_segments(ride, segs, args.mass)
+        segs = qc_segments(ride, segs, mass)
         if len(segs) < 20:
             print("  too few clean segments, skipping")
             continue
@@ -175,7 +186,7 @@ def main() -> None:
                 index=wx.index,
             )
             joint = comp.reindex(comp.index.union(mid_times)).interpolate(method="time").loc[mid_times]
-            speed = np.hypot(joint["u"], joint["v"]).to_numpy()
+            speed = np.hypot(joint["u"], joint["v"]).to_numpy() * args.wind_scale
             direction = (np.rad2deg(np.arctan2(joint["v"], joint["u"])) + 360.0) % 360.0
             winds = project_wind_along_bearing(speed, direction, segs["bearing_deg"].to_numpy())
 
@@ -195,7 +206,7 @@ def main() -> None:
             winds=np.asarray(winds, dtype=float),
             surface_idx=surface_idx,
             n_surfaces=1,
-            mass=args.mass,
+            mass=mass,
             obs_power=segs["mean_power"].to_numpy(dtype=float),
             rho=rho,
             sigma_scale=args.sigma_scale,
@@ -235,6 +246,8 @@ def main() -> None:
                     segs["slope"].to_numpy(dtype=float),
                     np.asarray(winds, dtype=float),
                     segs["mean_power"].to_numpy(dtype=float),
+                    np.full(len(segs), mass, dtype=float),
+                    np.full(len(segs), rho, dtype=float),
                 ),
             }
         )
@@ -255,6 +268,7 @@ def main() -> None:
         slopes = np.concatenate([r["arrays"][1] for r in results])
         winds_all = np.concatenate([r["arrays"][2] for r in results])
         powers = np.concatenate([r["arrays"][3] for r in results])
+        masses_all = np.concatenate([r["arrays"][4] for r in results])
         n_total = len(speeds)
         rho_joint = float(np.average([r["rho"] for r in results], weights=[r["n_seg"] for r in results]))
 
@@ -264,7 +278,7 @@ def main() -> None:
             winds=winds_all,
             surface_idx=np.zeros(n_total, dtype=np.int32),
             n_surfaces=1,
-            mass=args.mass,
+            mass=masses_all,  # per-segment: rider weight changed across the cut
             obs_power=powers,
             rho=rho_joint,
             sigma_scale=args.sigma_scale,
@@ -291,9 +305,83 @@ def main() -> None:
         np.savez_compressed(
             args.out_dir / "real_calibration.npz",
             cda=sj["cda"], crr=sj["crr_surface"][:, 0], sigma=sj["sigma"],
-            rho=rho_joint, mass=args.mass, n_segments=n_total,
+            rho=rho_joint, mass=float(masses_all.mean()), n_segments=n_total,
         )
         print(f"  saved to {args.out_dir / 'real_calibration.npz'}")
+
+        # --- hierarchical fit: per-ride CdA (drafting share varies by ride),
+        #     shared Crr (same roads + tires), per-ride sigma ----------------
+        import jax
+        import jax.numpy as jnp
+        import numpyro
+        import numpyro.distributions as dist
+        from numpyro.infer import MCMC, NUTS
+
+        from paceline.core.physics import power_required as p_req
+
+        rhos_all = np.concatenate([r["arrays"][5] for r in results])
+        ride_idx = np.repeat(np.arange(len(results)), [r["n_seg"] for r in results])
+        n_rides = len(results)
+
+        def multiride_model(speeds, slopes, winds, masses_seg, rhos_seg, ride_ix, obs=None):
+            cda_pop = numpyro.sample("cda_pop", dist.LogNormal(jnp.log(0.28), 0.3))
+            tau = numpyro.sample("tau", dist.HalfNormal(0.3))
+            with numpyro.plate("rides", n_rides):
+                z = numpyro.sample("z_ride", dist.Normal(0.0, 1.0))
+                sigma_ride = numpyro.sample("sigma_ride", dist.HalfNormal(args.sigma_scale))
+            cda_ride = numpyro.deterministic("cda_ride", cda_pop * jnp.exp(z * tau))
+            # Tire-informed prior: training-tire on rough urban asphalt sits
+            # 0.0055-0.0090 (drum values +25-40 % road penalty). Without this
+            # the flat-terrain narrow-speed data lets Crr wander the ridge.
+            crr = numpyro.sample("crr", dist.LogNormal(jnp.log(0.007), 0.25))
+            p_pred = p_req(speeds, slopes, winds, masses_seg, crr, cda_ride[ride_ix], rhos_seg)
+            with numpyro.plate("segments", len(speeds)):
+                numpyro.sample("obs", dist.Normal(p_pred, sigma_ride[ride_ix]), obs=obs)
+
+        mcmc_h = MCMC(
+            NUTS(multiride_model, target_accept_prob=0.9),
+            num_warmup=args.num_warmup, num_samples=args.num_samples,
+            num_chains=2, progress_bar=False, chain_method="sequential",
+        )
+        mcmc_h.run(
+            jax.random.PRNGKey(0),
+            speeds=jnp.asarray(speeds), slopes=jnp.asarray(slopes),
+            winds=jnp.asarray(winds_all), masses_seg=jnp.asarray(masses_all),
+            rhos_seg=jnp.asarray(rhos_all), ride_ix=jnp.asarray(ride_idx),
+            obs=jnp.asarray(powers),
+        )
+        sh = {k: np.asarray(v) for k, v in mcmc_h.get_samples().items()}
+
+        print(f"\nhierarchical fit (shared Crr, per-ride CdA; {n_total} segments, {n_rides} rides):")
+        crr_h = np.quantile(sh["crr"], [0.025, 0.5, 0.975])
+        pop_h = np.quantile(sh["cda_pop"], [0.025, 0.5, 0.975])
+        tau_h = float(np.quantile(sh["tau"], 0.5))
+        print(f"  Crr (shared)  median {crr_h[1]:.4f}  95% CI [{crr_h[0]:.4f}, {crr_h[2]:.4f}]")
+        print(f"  CdA_pop       median {pop_h[1]:.3f}   95% CI [{pop_h[0]:.3f}, {pop_h[2]:.3f}]")
+        print(f"  tau (log-sd of ride CdA)  median {tau_h:.3f}")
+        print(f"  corr(CdA_pop, Crr) = {np.corrcoef(sh['cda_pop'], sh['crr'])[0, 1]:+.3f}")
+        print(f"\n  {'ride':<22} {'CdA_ride':>9}  95% CI            sigma_W")
+        for j, r in enumerate(results):
+            q = np.quantile(sh["cda_ride"][:, j], [0.025, 0.5, 0.975])
+            sig_j = float(np.quantile(sh["sigma_ride"][:, j], 0.5))
+            print(f"  {r['ride']:<22} {q[1]:>9.3f}  [{q[0]:.3f}, {q[2]:.3f}]   {sig_j:>5.0f}")
+
+        import arviz as az
+
+        samples_by_chain = {
+            k: np.asarray(v) for k, v in mcmc_h.get_samples(group_by_chain=True).items()
+        }
+        idata_h = az.from_dict({"posterior": samples_by_chain})
+        summ_h = az.summary(idata_h, var_names=["cda_pop", "crr", "tau"], kind="diagnostics")
+        print(f"\n  max R-hat {float(summ_h['r_hat'].max()):.3f}   min ESS {float(summ_h['ess_bulk'].min()):.0f}")
+
+        np.savez_compressed(
+            args.out_dir / "real_calibration_hier.npz",
+            cda_pop=sh["cda_pop"], cda_ride=sh["cda_ride"], crr=sh["crr"],
+            tau=sh["tau"], sigma_ride=sh["sigma_ride"],
+            ride_names=np.array([r["ride"] for r in results]),
+        )
+        print(f"  saved to {args.out_dir / 'real_calibration_hier.npz'}")
 
 
 if __name__ == "__main__":
