@@ -59,7 +59,7 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/your-handle/paceline"
+Repository = "https://github.com/SimonShenhw/paceline"
 
 [build-system]
 requires = ["hatchling>=1.21"]

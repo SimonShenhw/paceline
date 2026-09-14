@@ -10,7 +10,23 @@ End-to-end portfolio project. Three load-bearing pieces:
 
 ## Status
 
-Phase 0 scaffolding: physics core, FIT/GPX loaders, package layout, lint/type/CI plumbing. v0.0.1.
+Phases 1-6 complete and calibrated on real data. Working end to end:
+
+- **Physics core + loaders** - Martin et al. (1998) forward model, FIT/GPX ingestion, segment
+  splitting on OSM surface tags.
+- **Hierarchical Bayesian estimation** (NumPyro / NUTS) - per-ride CdA with partial pooling and
+  surface-stratified Crr, **calibrated on 7 real logged rides** with wind-height scaling.
+  Posterior and trace diagnostics for each ride are in `data/processed/figures/`.
+- **Wind integration** - Open-Meteo forecasts projected onto per-segment bearing.
+- **Rotation optimization** (CVXPY) - paceline rotation as an LP, extended to the N-rider
+  position-share formulation that minimizes the worst-positioned rider's normalized power.
+
+2,754 lines of source and 86 tests across 10 files; ruff + mypy + pytest configured in CI
+(ubuntu/windows x py3.11/3.12).
+
+**Known gap:** no held-out predictive-accuracy number has been computed yet. The posteriors are
+calibrated against real rides, but their out-of-sample prediction error is unquantified, so no
+accuracy figure is claimed anywhere in this repo. Quantifying it is the next task.
 
 ## Quick start
 
