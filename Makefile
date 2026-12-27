@@ -11,7 +11,7 @@ help:
 	@echo "make clean     remove caches and build artifacts"
 
 install:
-	pip install -e .
+	pip install -e ".[ml]"
 
 dev:
 	pip install -e ".[dev,ml,geo,viz]"

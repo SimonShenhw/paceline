@@ -116,7 +116,7 @@ disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-addopts = "-ra --strict-markers --strict-config"
+addopts = "-ra --strict-markers --strict-config -m 'not network'"
 testpaths = ["tests"]
 markers = [
     "slow: long-running tests (sampling, network)",

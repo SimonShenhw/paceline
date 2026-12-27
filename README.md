@@ -37,7 +37,8 @@ conda create -n paceline python=3.12 -y
 conda activate paceline
 
 #    Or with venv if you have a 3.12 binary on PATH:
-#    py -3.12 -m venv .venv ; .\.venv\Scripts\Activate.ps1
+#    Windows:       py -3.12 -m venv .venv ; .\.venv\Scripts\Activate.ps1
+#    macOS / Linux: python3.12 -m venv .venv && source .venv/bin/activate
 
 # 2) Install in editable mode with dev + ml extras
 pip install -U pip
