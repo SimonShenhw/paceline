@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import json
-from datetime import datetime, timezone
+from typing import Any
 
 import httpx
 import numpy as np
@@ -14,7 +13,6 @@ from paceline.weather import (
     project_wind_along_bearing,
     winds_along_for_segments,
 )
-
 
 # ---- projection -------------------------------------------------------
 
@@ -53,7 +51,7 @@ def test_reversing_bearing_flips_sign() -> None:
 # ---- open-meteo client (mocked) -------------------------------------
 
 
-def _mock_payload(times: list[str], speeds: list[float], dirs: list[float]) -> dict:
+def _mock_payload(times: list[str], speeds: list[float], dirs: list[float]) -> dict[str, Any]:
     return {
         "latitude": 40.0,
         "longitude": -105.0,

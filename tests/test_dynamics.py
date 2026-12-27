@@ -49,7 +49,8 @@ def test_grad_total_time_wrt_mass_positive_on_climb() -> None:
     powers = jnp.full((n,), 200.0)
 
     def loss(mass: float) -> jnp.ndarray:
-        return total_time(lengths, slopes, winds, powers, mass=mass)
+        seconds: jnp.ndarray = total_time(lengths, slopes, winds, powers, mass=mass)
+        return seconds
 
     g = float(jax.grad(loss)(75.0))
     assert g > 0
@@ -64,7 +65,8 @@ def test_grad_total_time_wrt_cda_positive_on_flat() -> None:
     powers = jnp.full((n,), 250.0)
 
     def loss(cda: float) -> jnp.ndarray:
-        return total_time(lengths, slopes, winds, powers, cda=cda)
+        seconds: jnp.ndarray = total_time(lengths, slopes, winds, powers, cda=cda)
+        return seconds
 
     g = float(jax.grad(loss)(0.32))
     assert g > 0

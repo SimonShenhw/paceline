@@ -69,10 +69,7 @@ def derive_segments(
     step_m = haversine_m(lat[:-1], lon[:-1], lat[1:], lon[1:])
     cum_m = np.concatenate([[0.0], np.cumsum(step_m)])
     total_m = float(cum_m[-1])
-    if total_m < target_length_m:
-        n_seg = 1
-    else:
-        n_seg = max(1, int(round(total_m / target_length_m)))
+    n_seg = 1 if total_m < target_length_m else max(1, round(total_m / target_length_m))
     boundaries = np.linspace(0.0, total_m, n_seg + 1)
 
     boundary_idx = np.searchsorted(cum_m, boundaries, side="left").astype(int)

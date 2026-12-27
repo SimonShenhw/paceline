@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -22,7 +22,7 @@ def _synthetic_ride(
     lons = start_lon + step_m * deg_per_m_lon * np.arange(n)
     lats = np.full(n, start_lat)
     alt = grade * step_m * np.arange(n)
-    t0 = datetime(2025, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+    t0 = datetime(2025, 6, 1, 12, 0, 0, tzinfo=UTC)
     ts = [t0 + timedelta(seconds=i) for i in range(n)]
     return pd.DataFrame(
         {

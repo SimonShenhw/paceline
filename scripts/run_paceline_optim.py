@@ -23,7 +23,6 @@ from paceline.optim import (
     plot_position_heatmap,
 )
 
-
 # Six pre-baked rider profiles spanning a coherent team of contrasting
 # styles. ``--n-riders`` selects how many of these go on the road.
 _TEAM_PROFILES: list[Rider] = [

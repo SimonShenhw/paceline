@@ -17,7 +17,7 @@ deferred to phase 3.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -110,7 +110,10 @@ class SyntheticTrack:
 def _elevation(
     d: np.ndarray | float, *, hill_amplitude_m: float = 35.0, hill_wavelength_m: float = 4000.0
 ) -> np.ndarray | float:
-    return hill_amplitude_m * np.sin(2 * np.pi * np.asarray(d) / hill_wavelength_m)
+    elevation: np.ndarray | float = hill_amplitude_m * np.sin(
+        2 * np.pi * np.asarray(d) / hill_wavelength_m
+    )
+    return elevation
 
 
 def _slope(
@@ -122,7 +125,8 @@ def _slope(
         * (2 * np.pi / hill_wavelength_m)
         * np.cos(2 * np.pi * np.asarray(d) / hill_wavelength_m)
     )
-    return np.clip(g, -0.10, 0.10)
+    slope: np.ndarray | float = np.clip(g, -0.10, 0.10)
+    return slope
 
 
 def synthesize_track(
@@ -179,7 +183,7 @@ def synthesize_track(
     wind_along_inbound = -wind_along_outbound
 
     deg_per_m_lat = 1.0 / 111_320.0
-    t0 = datetime(2025, 6, 1, 8, 0, 0, tzinfo=timezone.utc)
+    t0 = datetime(2025, 6, 1, 8, 0, 0, tzinfo=UTC)
     timestamps = [t0 + timedelta(seconds=int(i)) for i in range(n_seconds)]
     lat = np.zeros(n_seconds)
     lon = np.full(n_seconds, start_lon)

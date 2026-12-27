@@ -51,8 +51,8 @@ dev = [
     "pytest>=8.0",
     "pytest-cov>=4.1",
     "hypothesis>=6.100",
-    "ruff>=0.4",
-    "mypy>=1.8",
+    "ruff==0.17.8",  # pinned: new releases add rules
+    "mypy==2.5.0",
     "pre-commit>=3.6",
     "ipykernel>=6.29",
     "jupyterlab>=4.0",
@@ -89,8 +89,9 @@ select = [
 ]
 ignore = [
     "E501",   # handled by formatter
-    "PD901",  # df is fine in scripts
 ]
+# Used on purpose in docstrings and plot labels.
+allowed-confusables = ["×", "σ", "–", "−"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["N802", "N803"]
@@ -108,7 +109,12 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 disallow_untyped_defs = true
 ignore_missing_imports = true
+untyped_calls_exclude = ["cvxpy"]
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["cvxpy.*"]  # its public names are plain re-exports
+implicit_reexport = true
 
 [[tool.mypy.overrides]]
 module = ["tests.*"]

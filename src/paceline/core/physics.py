@@ -11,6 +11,8 @@ for Road Cycling Power." J. Appl. Biomech. 14(3):276-291.
 
 from __future__ import annotations
 
+from typing import cast
+
 import jax
 import jax.numpy as jnp
 from jax import Array
@@ -53,7 +55,7 @@ def power_required(
     f_grav = mass * GRAVITY * jnp.sin(theta)
 
     p_wheel = (f_roll + f_aero + f_grav) * v
-    return p_wheel / drivetrain_eff
+    return cast(Array, p_wheel / drivetrain_eff)
 
 
 @jax.jit
@@ -80,7 +82,8 @@ def speed_from_power(
     power = jnp.asarray(power)
 
     def residual(v: Array) -> Array:
-        return power_required(v, slope, wind_along, mass, crr, cda, rho, drivetrain_eff) - power
+        modeled: Array = power_required(v, slope, wind_along, mass, crr, cda, rho, drivetrain_eff)
+        return modeled - power
 
     d_residual = jax.grad(residual)
 

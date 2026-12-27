@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from itertools import pairwise
+
 import numpy as np
 import pytest
 
@@ -18,7 +20,7 @@ def test_draft_factor_table_monotone() -> None:
     factors = [draft_factor_for_position(p) for p in range(1, 6)]
     assert factors[0] == LEADER_FACTOR == 1.0
     assert factors[1] == DEFAULT_FOLLOWER_FACTOR == 0.65
-    for a, b in zip(factors[:-1], factors[1:], strict=True):
+    for a, b in pairwise(factors):
         assert b <= a + 1e-9
 
 

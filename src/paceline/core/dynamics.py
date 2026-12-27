@@ -53,7 +53,8 @@ def simulate_steady_state(
     cda = jnp.broadcast_to(jnp.asarray(cda), lengths.shape)
 
     def per_segment(p: Array, s: Array, w: Array, c_rr: Array, c_da: Array) -> Array:
-        return speed_from_power(p, s, w, mass, c_rr, c_da, rho, drivetrain_eff)
+        speed: Array = speed_from_power(p, s, w, mass, c_rr, c_da, rho, drivetrain_eff)
+        return speed
 
     speeds = jax.vmap(per_segment)(powers, slopes, wind_along, crr, cda)
     times = lengths / speeds
@@ -73,4 +74,7 @@ def total_time(
     """Scalar wrapper: total ride time only. Cheap when you just need a
     differentiable objective.
     """
-    return simulate_steady_state(lengths, slopes, wind_along, powers, mass, crr, cda).total_time
+    trajectory: Trajectory = simulate_steady_state(
+        lengths, slopes, wind_along, powers, mass, crr, cda
+    )
+    return trajectory.total_time

@@ -38,7 +38,7 @@ import cvxpy as cp
 import numpy as np
 
 from paceline.core.physics import power_required
-from paceline.optim.drafting import DRAFT_FACTOR_BY_POSITION, draft_factor_for_position
+from paceline.optim.drafting import draft_factor_for_position
 
 ObjectiveName = Literal["min_max_cp_margin", "min_max_energy", "min_total_energy"]
 
@@ -155,7 +155,7 @@ def optimize_pulls(
         rider_total = rider_total + v
     constraints.append(rider_total == 1.0)
     # Each position is filled by one rider per segment
-    for p_idx, v in enumerate(pos_vars):
+    for v in pos_vars:
         constraints.append(cp.sum(v, axis=0) == 1.0)
 
     avg_p_expr = sum(cp.multiply(pos_vars[p_idx], p_table[:, :, p_idx]) for p_idx in range(n_p))

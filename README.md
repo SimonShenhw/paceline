@@ -44,7 +44,7 @@ conda activate paceline
 pip install -U pip
 pip install -e ".[dev,ml,geo,viz]"
 
-# 3) Hooks
+# 3) Hooks (commit with this environment activated: the mypy hook uses it)
 pre-commit install
 
 # 4) Run tests

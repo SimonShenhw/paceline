@@ -19,7 +19,7 @@ from paceline.data import load_fit
 def classify(path: Path) -> dict | None:
     try:
         df = load_fit(path)
-    except Exception as e:  # noqa: BLE001 — corrupt files shouldn't kill the scan
+    except Exception as e:  # corrupt files shouldn't kill the scan
         return {"name": path.name, "error": str(e)[:40]}
     if df.empty:
         return {"name": path.name, "error": "no records"}

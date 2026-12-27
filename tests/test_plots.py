@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -34,7 +35,7 @@ def small_idata() -> object:
 
 
 @pytest.mark.slow
-def test_plot_trace_renders_and_saves(tmp_path: Path, small_idata) -> None:  # noqa: ANN001
+def test_plot_trace_renders_and_saves(tmp_path: Path, small_idata: Any) -> None:
     out = tmp_path / "trace.png"
     fig = plot_trace(small_idata, save_path=out)
     assert out.exists() and out.stat().st_size > 1000
@@ -45,7 +46,7 @@ def test_plot_trace_renders_and_saves(tmp_path: Path, small_idata) -> None:  # n
 
 
 @pytest.mark.slow
-def test_plot_posterior_with_truth_markers(tmp_path: Path, small_idata) -> None:  # noqa: ANN001
+def test_plot_posterior_with_truth_markers(tmp_path: Path, small_idata: Any) -> None:
     out = tmp_path / "posterior.png"
     fig = plot_posterior(
         small_idata,
@@ -61,7 +62,7 @@ def test_plot_posterior_with_truth_markers(tmp_path: Path, small_idata) -> None:
 
 
 @pytest.mark.slow
-def test_plot_cda_crr_corner(tmp_path: Path, small_idata) -> None:  # noqa: ANN001
+def test_plot_cda_crr_corner(tmp_path: Path, small_idata: Any) -> None:
     out = tmp_path / "corner.png"
     fig = plot_cda_crr_corner(small_idata, save_path=out)
     assert out.exists() and out.stat().st_size > 1000

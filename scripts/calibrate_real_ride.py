@@ -161,7 +161,7 @@ def main() -> None:
     else:
         masses = [args.mass] * len(args.paths)
 
-    for path, mass in zip(args.paths, masses):
+    for path, mass in zip(args.paths, masses, strict=True):
         print("=" * 70)
         print(f"ride: {path.name}   (mass = {mass:.1f} kg)")
         ride = load_fit(path)

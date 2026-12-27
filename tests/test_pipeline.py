@@ -73,5 +73,5 @@ def test_calibrate_ride_rejects_missing_columns() -> None:
         {"position_lat": [40.0, 40.001], "position_lon": [-105.0, -105.0], "altitude": [0.0, 1.0]},
         index=pd.DatetimeIndex(pd.date_range("2025-06-01", periods=2, freq="1s"), name="timestamp"),
     )
-    with pytest.raises(ValueError, match="speed.*power"):
+    with pytest.raises(ValueError, match=r"speed.*power"):
         calibrate_ride(bad, mass=75.0)

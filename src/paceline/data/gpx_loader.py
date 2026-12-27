@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import gpxpy
@@ -47,8 +48,6 @@ def _pull_extensions(point: gpxpy.gpx.GPXTrackPoint) -> dict[str, float | int]:
             tag = child.tag.split("}")[-1].lower()
             if tag in {"power", "hr", "heart_rate", "cad", "cadence", "atemp"} and child.text:
                 key = {"hr": "heart_rate", "cad": "cadence", "atemp": "temperature"}.get(tag, tag)
-                try:
+                with contextlib.suppress(ValueError):
                     out[key] = float(child.text)
-                except ValueError:
-                    pass
     return out

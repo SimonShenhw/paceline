@@ -87,7 +87,7 @@ def plot_position_heatmap(
     """
     import matplotlib.pyplot as plt
 
-    n_r, n_s, n_p = plan.position_shares.shape
+    n_r, _, n_p = plan.position_shares.shape
     pos_idx = np.arange(1, n_p + 1, dtype=float)
     expected_position = np.einsum("isp,p->is", plan.position_shares, pos_idx)
 

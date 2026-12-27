@@ -39,7 +39,7 @@ def fetch_hourly_wind(
     ``end_date`` are ISO date strings (``YYYY-MM-DD``).
     """
     url = FORECAST_URL if forecast else ARCHIVE_URL
-    params = {
+    params: dict[str, str | float] = {
         "latitude": lat,
         "longitude": lon,
         "start_date": start_date,

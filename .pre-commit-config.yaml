@@ -17,22 +17,20 @@ repos:
         args: ["--fix=lf"]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.5.0
+    rev: v0.17.8  # keep in step with pyproject.toml
     hooks:
       - id: ruff
         args: ["--fix", "--exit-non-zero-on-fix"]
       - id: ruff-format
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.10.0
+  - repo: local  # the project's own mypy, so it sees the same types as CI
     hooks:
       - id: mypy
-        additional_dependencies:
-          - numpy>=1.26
-          - pandas-stubs
-          - types-requests
-        args: ["--config-file=pyproject.toml"]
-        files: ^src/
+        name: mypy
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: false
 
   - repo: https://github.com/kynan/nbstripout
     rev: 0.7.1

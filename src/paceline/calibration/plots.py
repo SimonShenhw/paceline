@@ -156,11 +156,9 @@ def plot_cda_crr_corner(
     surfaces = list(posterior.coords["surface"].values) if "surface" in posterior.coords else None
 
     n_surf = crr.shape[1]
-    fig, axes = plt.subplots(1, n_surf, figsize=(4.2 * n_surf, 4), sharey=False)
-    if n_surf == 1:
-        axes = [axes]
+    fig, axes = plt.subplots(1, n_surf, figsize=(4.2 * n_surf, 4), sharey=False, squeeze=False)
 
-    for k, ax in enumerate(axes):
+    for k, ax in enumerate(axes[0]):
         ax.scatter(cda[::4], crr[::4, k], s=2.5, alpha=0.35, color="steelblue")
         ax.set_xlabel("CdA")
         label = surfaces[k] if surfaces else f"surface {k}"

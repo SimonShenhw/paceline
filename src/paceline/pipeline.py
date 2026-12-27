@@ -7,8 +7,8 @@ need OSM joins (Phase 3) while synthetic rides know their truth labels.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import arviz as az
 import numpy as np
