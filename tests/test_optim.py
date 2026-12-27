@@ -27,7 +27,9 @@ def test_draft_factor_position_one_indexed() -> None:
         draft_factor_for_position(0)
 
 
-def _flat_segments(n: int = 8, length: float = 200.0, speed: float = 8.0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _flat_segments(
+    n: int = 8, length: float = 200.0, speed: float = 8.0
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     return (
         np.full(n, length),
         np.zeros(n),
@@ -63,7 +65,7 @@ def test_lighter_rider_pulls_more_on_climb() -> None:
     heavy = Rider("heavy", mass=90.0, cda=0.30, crr=0.005, cp=250.0)
     n = 6
     lengths = np.full(n, 200.0)
-    slopes = np.full(n, 0.05)         # 5% climb
+    slopes = np.full(n, 0.05)  # 5% climb
     winds = np.zeros(n)
     speeds = np.full(n, 4.5)
     plan = optimize_pulls([light, heavy], lengths, slopes, winds, speeds)
@@ -84,7 +86,7 @@ def test_min_max_cp_margin_pushes_pulls_to_higher_cp_rider() -> None:
     equalize — only the directional claim is robust.
     """
     strong = Rider("strong", mass=72.0, cda=0.30, crr=0.005, cp=320.0)
-    weak = Rider("weak",     mass=72.0, cda=0.30, crr=0.005, cp=220.0)
+    weak = Rider("weak", mass=72.0, cda=0.30, crr=0.005, cp=220.0)
     lengths, slopes, winds, speeds = _flat_segments(n=10)
     plan = optimize_pulls([strong, weak], lengths, slopes, winds, speeds)
     assert plan.pull_fractions[0].mean() > plan.pull_fractions[1].mean() + 0.05
@@ -96,12 +98,12 @@ def test_min_max_cp_margin_equalizes_when_unsaturated() -> None:
     two CP margins exactly.
     """
     strong = Rider("strong", mass=72.0, cda=0.30, crr=0.005, cp=270.0)
-    weak = Rider("weak",     mass=72.0, cda=0.30, crr=0.005, cp=240.0)
+    weak = Rider("weak", mass=72.0, cda=0.30, crr=0.005, cp=240.0)
     n = 6
     lengths = np.full(n, 200.0)
     slopes = np.zeros(n)
     winds = np.zeros(n)
-    speeds = np.full(n, 12.0)         # high speed → big aero δ, draft matters
+    speeds = np.full(n, 12.0)  # high speed → big aero δ, draft matters
     plan = optimize_pulls([strong, weak], lengths, slopes, winds, speeds)
     assert (plan.pull_fractions > 1e-3).all() and (plan.pull_fractions < 1 - 1e-3).all()
     assert abs(plan.cp_margins[0] - plan.cp_margins[1]) < 1e-3
@@ -109,7 +111,7 @@ def test_min_max_cp_margin_equalizes_when_unsaturated() -> None:
 
 def test_min_max_energy_objective_balances_raw_energy() -> None:
     strong = Rider("strong", mass=72.0, cda=0.30, crr=0.005, cp=320.0)
-    weak = Rider("weak",     mass=72.0, cda=0.30, crr=0.005, cp=220.0)
+    weak = Rider("weak", mass=72.0, cda=0.30, crr=0.005, cp=220.0)
     lengths, slopes, winds, speeds = _flat_segments(n=10)
     plan = optimize_pulls(
         [strong, weak], lengths, slopes, winds, speeds, objective="min_max_energy"
@@ -126,8 +128,13 @@ def test_drafting_off_makes_allocation_irrelevant_for_total() -> None:
     r1 = Rider("b", mass=78.0, cda=0.32, crr=0.0055, cp=270.0)
     lengths, slopes, winds, speeds = _flat_segments(n=6)
     plan = optimize_pulls(
-        [r0, r1], lengths, slopes, winds, speeds,
-        follower_factor=1.0, objective="min_total_energy",
+        [r0, r1],
+        lengths,
+        slopes,
+        winds,
+        speeds,
+        follower_factor=1.0,
+        objective="min_total_energy",
     )
     assert plan.energies_kj.sum() > 0  # finite, non-trivial
 
@@ -177,7 +184,9 @@ def test_draft_factor_constants_match_position_table() -> None:
 # ---- N > 2 paceline ----------------------------------------------------
 
 
-def _make_riders(n: int, *, mass: float = 72.0, cda: float = 0.30, cp: float = 250.0) -> list[Rider]:
+def _make_riders(
+    n: int, *, mass: float = 72.0, cda: float = 0.30, cp: float = 250.0
+) -> list[Rider]:
     return [Rider(f"r{i}", mass=mass, cda=cda, crr=0.005, cp=cp) for i in range(n)]
 
 
@@ -221,8 +230,8 @@ def test_n3_strong_rider_takes_more_lead() -> None:
     """
     riders = [
         Rider("strong", mass=72.0, cda=0.30, crr=0.005, cp=320.0),
-        Rider("mid",    mass=72.0, cda=0.30, crr=0.005, cp=260.0),
-        Rider("weak",   mass=72.0, cda=0.30, crr=0.005, cp=210.0),
+        Rider("mid", mass=72.0, cda=0.30, crr=0.005, cp=260.0),
+        Rider("weak", mass=72.0, cda=0.30, crr=0.005, cp=210.0),
     ]
     lengths, slopes, winds, speeds = _flat_segments(n=10, speed=11.0)
     plan = optimize_pulls(riders, lengths, slopes, winds, speeds)
@@ -235,7 +244,11 @@ def test_draft_factors_override_works() -> None:
     riders = _make_riders(3)
     lengths, slopes, winds, speeds = _flat_segments(n=4, speed=9.0)
     plan = optimize_pulls(
-        riders, lengths, slopes, winds, speeds,
+        riders,
+        lengths,
+        slopes,
+        winds,
+        speeds,
         draft_factors={2: 0.80, 3: 0.70},
     )
     assert plan.draft_factors == [1.0, 0.80, 0.70]
@@ -246,8 +259,13 @@ def test_follower_factor_and_draft_factors_collide() -> None:
     lengths, slopes, winds, speeds = _flat_segments(n=4, speed=9.0)
     with pytest.raises(ValueError, match="conflicts"):
         optimize_pulls(
-            riders, lengths, slopes, winds, speeds,
-            follower_factor=0.70, draft_factors={2: 0.65},
+            riders,
+            lengths,
+            slopes,
+            winds,
+            speeds,
+            follower_factor=0.70,
+            draft_factors={2: 0.65},
         )
 
 
@@ -258,7 +276,11 @@ def test_tail_riders_consume_less_energy_with_drafting() -> None:
     riders = _make_riders(4)
     lengths, slopes, winds, speeds = _flat_segments(n=5, speed=12.0)
     plan = optimize_pulls(
-        riders, lengths, slopes, winds, speeds,
+        riders,
+        lengths,
+        slopes,
+        winds,
+        speeds,
         draft_factors={2: 0.65, 3: 0.55, 4: 0.30},
         objective="min_total_energy",
     )

@@ -27,14 +27,14 @@ from paceline.core.physics import power_required, speed_from_power
 
 @dataclass(frozen=True)
 class SyntheticRide:
-    speeds: np.ndarray         # (n,) m/s, observed mean speed per segment
-    slopes: np.ndarray         # (n,) rise/run
-    winds: np.ndarray          # (n,) m/s, headwind component
-    surface_idx: np.ndarray    # (n,) int
-    surfaces: list[str]        # length n_surfaces
-    powers: np.ndarray         # (n,) W, noisy observed pedal power
+    speeds: np.ndarray  # (n,) m/s, observed mean speed per segment
+    slopes: np.ndarray  # (n,) rise/run
+    winds: np.ndarray  # (n,) m/s, headwind component
+    surface_idx: np.ndarray  # (n,) int
+    surfaces: list[str]  # length n_surfaces
+    powers: np.ndarray  # (n,) W, noisy observed pedal power
     true_cda: float
-    true_crr: np.ndarray       # (n_surfaces,)
+    true_crr: np.ndarray  # (n_surfaces,)
     mass: float
 
 
@@ -100,23 +100,27 @@ def synthesize_ride(
 
 @dataclass(frozen=True)
 class SyntheticTrack:
-    ride: pd.DataFrame                 # per-second records (load_gpx-shaped)
+    ride: pd.DataFrame  # per-second records (load_gpx-shaped)
     true_cda: float
     true_crr_by_surface: dict[str, float]
     surface_zones: list[tuple[float, float, str]] = field(default_factory=list)
     mass: float = 75.0
 
 
-def _elevation(d: np.ndarray | float, *, hill_amplitude_m: float = 35.0,
-               hill_wavelength_m: float = 4000.0) -> np.ndarray | float:
+def _elevation(
+    d: np.ndarray | float, *, hill_amplitude_m: float = 35.0, hill_wavelength_m: float = 4000.0
+) -> np.ndarray | float:
     return hill_amplitude_m * np.sin(2 * np.pi * np.asarray(d) / hill_wavelength_m)
 
 
-def _slope(d: np.ndarray | float, *, hill_amplitude_m: float = 35.0,
-           hill_wavelength_m: float = 4000.0) -> np.ndarray | float:
+def _slope(
+    d: np.ndarray | float, *, hill_amplitude_m: float = 35.0, hill_wavelength_m: float = 4000.0
+) -> np.ndarray | float:
     """Analytic dE/dd of the elevation function above (capped for safety)."""
-    g = hill_amplitude_m * (2 * np.pi / hill_wavelength_m) * np.cos(
-        2 * np.pi * np.asarray(d) / hill_wavelength_m
+    g = (
+        hill_amplitude_m
+        * (2 * np.pi / hill_wavelength_m)
+        * np.cos(2 * np.pi * np.asarray(d) / hill_wavelength_m)
     )
     return np.clip(g, -0.10, 0.10)
 
@@ -163,7 +167,8 @@ def synthesize_track(
 
     powers_w = np.clip(
         rng.normal(target_power_w, power_jitter_w, size=n_seconds),
-        50.0, 600.0,
+        50.0,
+        600.0,
     )
 
     # Headwind component along travel direction. The route runs due north
@@ -183,8 +188,8 @@ def synthesize_track(
     wind_along = np.zeros(n_seconds)
     surfaces_per_sec: list[str] = ["asphalt_smooth"] * n_seconds
 
-    d_route = 0.0           # 0..one_way_m, distance from start along the road
-    direction = 1           # +1 outbound, -1 returning
+    d_route = 0.0  # 0..one_way_m, distance from start along the road
+    direction = 1  # +1 outbound, -1 returning
     finished_at = n_seconds
 
     for i in range(n_seconds):

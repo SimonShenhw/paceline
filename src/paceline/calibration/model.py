@@ -61,9 +61,7 @@ def power_likelihood_model(
     cda = numpyro.sample("cda", dist.LogNormal(jnp.log(0.32), 0.15))
 
     with numpyro.plate("surfaces", n_surfaces):
-        crr_surface = numpyro.sample(
-            "crr_surface", dist.LogNormal(jnp.log(0.005), 0.4)
-        )
+        crr_surface = numpyro.sample("crr_surface", dist.LogNormal(jnp.log(0.005), 0.4))
 
     with numpyro.plate("segments", n_seg):
         crr_eps = numpyro.sample("crr_eps", dist.Normal(0.0, 0.05))

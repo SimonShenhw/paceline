@@ -65,7 +65,9 @@ def main() -> None:
 
     print("\nPosterior summary:")
     cda_med, cda_lo, cda_hi = np.quantile(samples["cda"], [0.5, 0.025, 0.975])
-    print(f"  CdA           median {cda_med:.4f}  95% CI [{cda_lo:.4f}, {cda_hi:.4f}]   truth {truth.true_cda:.4f}")
+    print(
+        f"  CdA           median {cda_med:.4f}  95% CI [{cda_lo:.4f}, {cda_hi:.4f}]   truth {truth.true_cda:.4f}"
+    )
     for k, s in enumerate(truth.surfaces):
         med, lo, hi = np.quantile(samples["crr_surface"][:, k], [0.5, 0.025, 0.975])
         print(

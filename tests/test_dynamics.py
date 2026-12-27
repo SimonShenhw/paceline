@@ -6,7 +6,9 @@ import jax.numpy as jnp
 from paceline.core import simulate_steady_state, speed_from_power, total_time
 
 
-def _flat_route(n: int = 10, length_m: float = 200.0) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
+def _flat_route(
+    n: int = 10, length_m: float = 200.0
+) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
     lengths = jnp.full((n,), length_m)
     slopes = jnp.zeros((n,))
     winds = jnp.zeros((n,))

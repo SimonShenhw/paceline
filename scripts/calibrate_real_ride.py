@@ -57,7 +57,9 @@ def fetch_weather(lat: float, lon: float, start_date: str, end_date: str) -> pd.
                     "temperature_c": h.get("temperature_2m", []),
                     "surface_pressure_hpa": h.get("surface_pressure", []),
                 },
-                index=pd.DatetimeIndex(pd.to_datetime(h.get("time", []), utc=True), name="timestamp"),
+                index=pd.DatetimeIndex(
+                    pd.to_datetime(h.get("time", []), utc=True), name="timestamp"
+                ),
             )
             if not df.empty and df["wind_speed_ms"].notna().any():
                 source = "archive" if url == ARCHIVE_URL else "forecast"
@@ -122,17 +124,29 @@ def qc_segments(ride: pd.DataFrame, segs: pd.DataFrame, mass: float) -> pd.DataF
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", type=Path, nargs="+")
-    parser.add_argument("--mass", type=float, default=96.0,
-                        help="rider + bike + kit total kg (default 96 = 86 body + 10 bike/gear)")
-    parser.add_argument("--masses", type=str, default=None,
-                        help="comma-separated per-file masses (kg), same order as paths; overrides --mass")
+    parser.add_argument(
+        "--mass",
+        type=float,
+        default=96.0,
+        help="rider + bike + kit total kg (default 96 = 86 body + 10 bike/gear)",
+    )
+    parser.add_argument(
+        "--masses",
+        type=str,
+        default=None,
+        help="comma-separated per-file masses (kg), same order as paths; overrides --mass",
+    )
     parser.add_argument("--segment-m", type=float, default=300.0)
     parser.add_argument("--sigma-scale", type=float, default=50.0)
     parser.add_argument("--num-warmup", type=int, default=800)
     parser.add_argument("--num-samples", type=int, default=800)
     parser.add_argument("--no-wind", action="store_true", help="skip weather fetch, assume calm")
-    parser.add_argument("--wind-scale", type=float, default=0.6,
-                        help="10 m wind → rider-height factor (log profile, suburban roughness ≈ 0.5-0.7)")
+    parser.add_argument(
+        "--wind-scale",
+        type=float,
+        default=0.6,
+        help="10 m wind → rider-height factor (log profile, suburban roughness ≈ 0.5-0.7)",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("data/processed"))
     args = parser.parse_args()
 
@@ -185,7 +199,9 @@ def main() -> None:
                 },
                 index=wx.index,
             )
-            joint = comp.reindex(comp.index.union(mid_times)).interpolate(method="time").loc[mid_times]
+            joint = (
+                comp.reindex(comp.index.union(mid_times)).interpolate(method="time").loc[mid_times]
+            )
             speed = np.hypot(joint["u"], joint["v"]).to_numpy() * args.wind_scale
             direction = (np.rad2deg(np.arctan2(joint["v"], joint["u"])) + 360.0) % 360.0
             winds = project_wind_along_bearing(speed, direction, segs["bearing_deg"].to_numpy())
@@ -229,7 +245,9 @@ def main() -> None:
 
         idata = to_arviz(mcmc, coords={"surface": ["asphalt"]}, dims={"crr_surface": ["surface"]})
         summ = az.summary(idata, var_names=["cda", "crr_surface", "sigma"], kind="diagnostics")
-        print(f"    max R-hat {float(summ['r_hat'].max()):.3f}   min ESS {float(summ['ess_bulk'].min()):.0f}")
+        print(
+            f"    max R-hat {float(summ['r_hat'].max()):.3f}   min ESS {float(summ['ess_bulk'].min()):.0f}"
+        )
 
         stem = path.stem
         plot_posterior(idata, save_path=fig_dir / f"real_{stem}_posterior.png")
@@ -237,7 +255,9 @@ def main() -> None:
 
         results.append(
             {
-                "ride": stem, "n_seg": len(segs), "rho": rho,
+                "ride": stem,
+                "n_seg": len(segs),
+                "rho": rho,
                 "cda": (cda_lo, cda_med, cda_hi),
                 "crr": (crr_lo, crr_med, crr_hi),
                 "sigma": sig_med,
@@ -270,7 +290,9 @@ def main() -> None:
         powers = np.concatenate([r["arrays"][3] for r in results])
         masses_all = np.concatenate([r["arrays"][4] for r in results])
         n_total = len(speeds)
-        rho_joint = float(np.average([r["rho"] for r in results], weights=[r["n_seg"] for r in results]))
+        rho_joint = float(
+            np.average([r["rho"] for r in results], weights=[r["n_seg"] for r in results])
+        )
 
         mcmc_joint = fit_power_likelihood(
             speeds=speeds,
@@ -298,14 +320,22 @@ def main() -> None:
 
         import arviz as az
 
-        idata_j = to_arviz(mcmc_joint, coords={"surface": ["asphalt"]}, dims={"crr_surface": ["surface"]})
+        idata_j = to_arviz(
+            mcmc_joint, coords={"surface": ["asphalt"]}, dims={"crr_surface": ["surface"]}
+        )
         summ_j = az.summary(idata_j, var_names=["cda", "crr_surface", "sigma"], kind="diagnostics")
-        print(f"  max R-hat {float(summ_j['r_hat'].max()):.3f}   min ESS {float(summ_j['ess_bulk'].min()):.0f}")
+        print(
+            f"  max R-hat {float(summ_j['r_hat'].max()):.3f}   min ESS {float(summ_j['ess_bulk'].min()):.0f}"
+        )
         plot_posterior(idata_j, save_path=fig_dir / "real_joint_posterior.png")
         np.savez_compressed(
             args.out_dir / "real_calibration.npz",
-            cda=sj["cda"], crr=sj["crr_surface"][:, 0], sigma=sj["sigma"],
-            rho=rho_joint, mass=float(masses_all.mean()), n_segments=n_total,
+            cda=sj["cda"],
+            crr=sj["crr_surface"][:, 0],
+            sigma=sj["sigma"],
+            rho=rho_joint,
+            mass=float(masses_all.mean()),
+            n_segments=n_total,
         )
         print(f"  saved to {args.out_dir / 'real_calibration.npz'}")
 
@@ -340,19 +370,27 @@ def main() -> None:
 
         mcmc_h = MCMC(
             NUTS(multiride_model, target_accept_prob=0.9),
-            num_warmup=args.num_warmup, num_samples=args.num_samples,
-            num_chains=2, progress_bar=False, chain_method="sequential",
+            num_warmup=args.num_warmup,
+            num_samples=args.num_samples,
+            num_chains=2,
+            progress_bar=False,
+            chain_method="sequential",
         )
         mcmc_h.run(
             jax.random.PRNGKey(0),
-            speeds=jnp.asarray(speeds), slopes=jnp.asarray(slopes),
-            winds=jnp.asarray(winds_all), masses_seg=jnp.asarray(masses_all),
-            rhos_seg=jnp.asarray(rhos_all), ride_ix=jnp.asarray(ride_idx),
+            speeds=jnp.asarray(speeds),
+            slopes=jnp.asarray(slopes),
+            winds=jnp.asarray(winds_all),
+            masses_seg=jnp.asarray(masses_all),
+            rhos_seg=jnp.asarray(rhos_all),
+            ride_ix=jnp.asarray(ride_idx),
             obs=jnp.asarray(powers),
         )
         sh = {k: np.asarray(v) for k, v in mcmc_h.get_samples().items()}
 
-        print(f"\nhierarchical fit (shared Crr, per-ride CdA; {n_total} segments, {n_rides} rides):")
+        print(
+            f"\nhierarchical fit (shared Crr, per-ride CdA; {n_total} segments, {n_rides} rides):"
+        )
         crr_h = np.quantile(sh["crr"], [0.025, 0.5, 0.975])
         pop_h = np.quantile(sh["cda_pop"], [0.025, 0.5, 0.975])
         tau_h = float(np.quantile(sh["tau"], 0.5))
@@ -373,12 +411,17 @@ def main() -> None:
         }
         idata_h = az.from_dict({"posterior": samples_by_chain})
         summ_h = az.summary(idata_h, var_names=["cda_pop", "crr", "tau"], kind="diagnostics")
-        print(f"\n  max R-hat {float(summ_h['r_hat'].max()):.3f}   min ESS {float(summ_h['ess_bulk'].min()):.0f}")
+        print(
+            f"\n  max R-hat {float(summ_h['r_hat'].max()):.3f}   min ESS {float(summ_h['ess_bulk'].min()):.0f}"
+        )
 
         np.savez_compressed(
             args.out_dir / "real_calibration_hier.npz",
-            cda_pop=sh["cda_pop"], cda_ride=sh["cda_ride"], crr=sh["crr"],
-            tau=sh["tau"], sigma_ride=sh["sigma_ride"],
+            cda_pop=sh["cda_pop"],
+            cda_ride=sh["cda_ride"],
+            crr=sh["crr"],
+            tau=sh["tau"],
+            sigma_ride=sh["sigma_ride"],
             ride_names=np.array([r["ride"] for r in results]),
         )
         print(f"  saved to {args.out_dir / 'real_calibration_hier.npz'}")

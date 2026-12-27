@@ -29,7 +29,6 @@ def project_wind_along_bearing(
     Inputs broadcast like NumPy. Returns a float ndarray.
     """
     angle_rad = np.deg2rad(
-        np.asarray(wind_dir_from_deg, dtype=float)
-        - np.asarray(segment_bearing_deg, dtype=float)
+        np.asarray(wind_dir_from_deg, dtype=float) - np.asarray(segment_bearing_deg, dtype=float)
     )
     return np.asarray(np.asarray(wind_speed_ms, dtype=float) * np.cos(angle_rad))

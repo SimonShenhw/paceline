@@ -62,15 +62,13 @@ def test_haversine_vectorized() -> None:
 @pytest.mark.parametrize(
     "lat2, lon2, expected",
     [
-        (41.0, -105.0, 0.0),    # due north
-        (40.0, -104.0, 90.0),   # due east
+        (41.0, -105.0, 0.0),  # due north
+        (40.0, -104.0, 90.0),  # due east
         (39.0, -105.0, 180.0),  # due south
         (40.0, -106.0, 270.0),  # due west
     ],
 )
-def test_initial_bearing_cardinal_directions(
-    lat2: float, lon2: float, expected: float
-) -> None:
+def test_initial_bearing_cardinal_directions(lat2: float, lon2: float, expected: float) -> None:
     b = initial_bearing_deg(40.0, -105.0, lat2, lon2)
     assert abs((b - expected + 540) % 360 - 180) < 0.5
 

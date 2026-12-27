@@ -68,7 +68,9 @@ def main() -> None:
     print(f"  surfaces seen   : {res.surfaces}")
     print("\nPosterior summary:")
     cda_med, cda_lo, cda_hi = np.quantile(samples["cda"], [0.5, 0.025, 0.975])
-    print(f"  CdA           median {cda_med:.4f}  95% CI [{cda_lo:.4f}, {cda_hi:.4f}]   truth {track.true_cda:.4f}")
+    print(
+        f"  CdA           median {cda_med:.4f}  95% CI [{cda_lo:.4f}, {cda_hi:.4f}]   truth {track.true_cda:.4f}"
+    )
     for k, surf in enumerate(res.surfaces):
         med, lo, hi = np.quantile(samples["crr_surface"][:, k], [0.5, 0.025, 0.975])
         truth_str = (
@@ -78,9 +80,7 @@ def main() -> None:
         )
         print(f"  Crr[{surf:<16}] median {med:.5f}  95% CI [{lo:.5f}, {hi:.5f}]{truth_str}")
 
-    summary = az.summary(
-        res.idata, var_names=["cda", "crr_surface", "sigma"], kind="diagnostics"
-    )
+    summary = az.summary(res.idata, var_names=["cda", "crr_surface", "sigma"], kind="diagnostics")
     print(f"\n  max R-hat: {float(summary['r_hat'].max()):.3f}")
     print(f"  min ESS  : {float(summary['ess_bulk'].min()):.0f}")
 

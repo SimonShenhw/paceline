@@ -27,12 +27,12 @@ from paceline.optim import (
 # Six pre-baked rider profiles spanning a coherent team of contrasting
 # styles. ``--n-riders`` selects how many of these go on the road.
 _TEAM_PROFILES: list[Rider] = [
-    Rider("Climber",  mass=58.0, cda=0.36, crr=0.0040, cp=300.0),
-    Rider("Rouleur",  mass=82.0, cda=0.27, crr=0.0050, cp=320.0),
+    Rider("Climber", mass=58.0, cda=0.36, crr=0.0040, cp=300.0),
+    Rider("Rouleur", mass=82.0, cda=0.27, crr=0.0050, cp=320.0),
     Rider("Sprinter", mass=78.0, cda=0.30, crr=0.0050, cp=270.0),
     Rider("Allround", mass=72.0, cda=0.30, crr=0.0045, cp=290.0),
     Rider("Domestique", mass=70.0, cda=0.31, crr=0.0048, cp=260.0),
-    Rider("TT",       mass=75.0, cda=0.24, crr=0.0045, cp=310.0),
+    Rider("TT", mass=75.0, cda=0.24, crr=0.0045, cp=310.0),
 ]
 
 
@@ -57,7 +57,11 @@ def main() -> None:
     lengths, slopes, winds, speeds = _build_course()
 
     plan = optimize_pulls(
-        riders, lengths, slopes, winds, speeds,
+        riders,
+        lengths,
+        slopes,
+        winds,
+        speeds,
         objective="min_max_cp_margin",
     )
 
@@ -67,10 +71,7 @@ def main() -> None:
     print(f"Draft factors by position: {plan.draft_factors}")
     print()
 
-    print(
-        f"{'Rider':<12} {'lead share':>11} {'energy (kJ)':>13} "
-        f"{'avg W':>8} {'CP margin':>11}"
-    )
+    print(f"{'Rider':<12} {'lead share':>11} {'energy (kJ)':>13} {'avg W':>8} {'CP margin':>11}")
     for i, r in enumerate(plan.riders):
         share = float(plan.pull_fractions[i].mean())
         avg_w = float(plan.energies_kj[i] * 1000.0 / plan.total_time_s)

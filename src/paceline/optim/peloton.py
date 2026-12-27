@@ -46,24 +46,24 @@ ObjectiveName = Literal["min_max_cp_margin", "min_max_energy", "min_total_energy
 @dataclass(frozen=True)
 class Rider:
     name: str
-    mass: float          # kg
-    cda: float           # m^2
-    crr: float           # rolling resistance coefficient
-    cp: float = 250.0    # critical power, W
+    mass: float  # kg
+    cda: float  # m^2
+    crr: float  # rolling resistance coefficient
+    cp: float = 250.0  # critical power, W
 
 
 @dataclass(frozen=True)
 class PelotonPlan:
     riders: list[Rider]
     position_shares: np.ndarray  # (n_riders, n_segments, n_positions)
-    pull_fractions: np.ndarray   # (n_riders, n_segments) = position_shares[:, :, 0]
-    avg_powers_w: np.ndarray     # (n_riders, n_segments)
+    pull_fractions: np.ndarray  # (n_riders, n_segments) = position_shares[:, :, 0]
+    avg_powers_w: np.ndarray  # (n_riders, n_segments)
     segment_times_s: np.ndarray  # (n_segments,)
-    energies_kj: np.ndarray      # (n_riders,)
-    cp_margins: np.ndarray       # (n_riders,) avg-power / CP across whole ride
+    energies_kj: np.ndarray  # (n_riders,)
+    cp_margins: np.ndarray  # (n_riders,) avg-power / CP across whole ride
     total_time_s: float
     objective: ObjectiveName
-    draft_factors: list[float]   # length n_positions, position 1 → factors[0]
+    draft_factors: list[float]  # length n_positions, position 1 → factors[0]
 
 
 def _resolve_draft_factors(
@@ -78,10 +78,7 @@ def _resolve_draft_factors(
         if 2 in overrides and overrides[2] != follower_factor:
             raise ValueError("follower_factor conflicts with draft_factors[2]")
         overrides[2] = follower_factor
-    return [
-        overrides.get(p, draft_factor_for_position(p))
-        for p in range(1, n_positions + 1)
-    ]
+    return [overrides.get(p, draft_factor_for_position(p)) for p in range(1, n_positions + 1)]
 
 
 def _power_table(
@@ -98,9 +95,7 @@ def _power_table(
         for p_idx, f in enumerate(factors):
             for s in range(n_s):
                 out[i, s, p_idx] = float(
-                    power_required(
-                        speeds[s], slopes[s], winds[s], r.mass, r.crr, r.cda * f
-                    )
+                    power_required(speeds[s], slopes[s], winds[s], r.mass, r.crr, r.cda * f)
                 )
     return out
 
@@ -163,10 +158,7 @@ def optimize_pulls(
     for p_idx, v in enumerate(pos_vars):
         constraints.append(cp.sum(v, axis=0) == 1.0)
 
-    avg_p_expr = sum(
-        cp.multiply(pos_vars[p_idx], p_table[:, :, p_idx])
-        for p_idx in range(n_p)
-    )
+    avg_p_expr = sum(cp.multiply(pos_vars[p_idx], p_table[:, :, p_idx]) for p_idx in range(n_p))
     energies_expr = avg_p_expr @ t_seg
 
     cps = np.array([r.cp for r in riders], dtype=float)

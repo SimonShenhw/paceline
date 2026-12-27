@@ -28,9 +28,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    raise SystemExit(
-        "Not implemented yet — see https://osf.io/6hfpz and pick an access path."
-    )
+    raise SystemExit("Not implemented yet — see https://osf.io/6hfpz and pick an access path.")
 
 
 if __name__ == "__main__":

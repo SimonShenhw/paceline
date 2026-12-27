@@ -99,7 +99,13 @@ def plot_posterior(
 
     axes[0].hist(cda, bins=40, color="steelblue", alpha=0.75)
     if truth_cda is not None:
-        axes[0].axvline(truth_cda, color="crimson", linestyle="--", linewidth=2, label=f"truth = {truth_cda:.3f}")
+        axes[0].axvline(
+            truth_cda,
+            color="crimson",
+            linestyle="--",
+            linewidth=2,
+            label=f"truth = {truth_cda:.3f}",
+        )
         axes[0].legend()
     axes[0].set_xlabel("CdA")
     axes[0].set_ylabel("count")
@@ -109,7 +115,9 @@ def plot_posterior(
     n_surf = crr.shape[1]
     for k in range(n_surf):
         label = surfaces[k] if surfaces else f"surface {k}"
-        axes[1].hist(crr[:, k], bins=40, alpha=0.55, color=palette[k % len(palette)], label=str(label))
+        axes[1].hist(
+            crr[:, k], bins=40, alpha=0.55, color=palette[k % len(palette)], label=str(label)
+        )
         if truth_crr_by_surface and surfaces and surfaces[k] in truth_crr_by_surface:
             axes[1].axvline(
                 truth_crr_by_surface[surfaces[k]],

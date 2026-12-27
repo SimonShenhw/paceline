@@ -91,7 +91,9 @@ def interpolate_to_timestamps(
     interp = components.reindex(combined_idx).interpolate(method="time").loc[target_times]
 
     speed = np.sqrt(interp["u"].to_numpy() ** 2 + interp["v"].to_numpy() ** 2)
-    direction = (np.rad2deg(np.arctan2(interp["v"].to_numpy(), interp["u"].to_numpy())) + 360.0) % 360.0
+    direction = (
+        np.rad2deg(np.arctan2(interp["v"].to_numpy(), interp["u"].to_numpy())) + 360.0
+    ) % 360.0
     return pd.DataFrame(
         {"wind_speed_ms": speed, "wind_dir_from_deg": direction},
         index=target_times,
@@ -129,7 +131,9 @@ def winds_along_for_segments(
         [ride_start + pd.Timedelta(seconds=float(t)) for t in offsets_s], tz="UTC"
     )
 
-    span_hours = max(int(np.ceil(midpoint_times[-1].timestamp() / 3600 - ride_start.timestamp() / 3600)), 1)
+    span_hours = max(
+        int(np.ceil(midpoint_times[-1].timestamp() / 3600 - ride_start.timestamp() / 3600)), 1
+    )
     end_time = ride_start + pd.Timedelta(hours=span_hours + 1)
     start_date = ride_start.strftime("%Y-%m-%d")
     end_date = end_time.strftime("%Y-%m-%d")

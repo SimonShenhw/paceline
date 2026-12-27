@@ -30,7 +30,9 @@ def main() -> None:
         print(f"columns: {list(df.columns)}")
         print(f"time:  {df.index.min()}  →  {df.index.max()}")
         dur_s = (df.index.max() - df.index.min()).total_seconds()
-        print(f"duration: {dur_s / 60:.1f} min   sampling gaps>2s: {(df.index.to_series().diff().dt.total_seconds() > 2).sum()}")
+        print(
+            f"duration: {dur_s / 60:.1f} min   sampling gaps>2s: {(df.index.to_series().diff().dt.total_seconds() > 2).sum()}"
+        )
 
         if "position_lat" in df.columns:
             ok = df["position_lat"].notna()
@@ -57,7 +59,9 @@ def main() -> None:
         if "speed" in df.columns:
             v = df["speed"].astype(float)
             moving = v > 1.0
-            print(f"moving time: {moving.mean() * 100:.1f}%  avg moving speed: {v[moving].mean() * 3.6:.1f} km/h")
+            print(
+                f"moving time: {moving.mean() * 100:.1f}%  avg moving speed: {v[moving].mean() * 3.6:.1f} km/h"
+            )
         if {"speed", "power"}.issubset(df.columns):
             v = df["speed"].astype(float)
             p = df["power"].astype(float)

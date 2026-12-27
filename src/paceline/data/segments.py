@@ -60,9 +60,7 @@ def derive_segments(
     lat = ride["position_lat"].to_numpy(dtype=float)
     lon = ride["position_lon"].to_numpy(dtype=float)
     alt = (
-        ride["altitude"].to_numpy(dtype=float)
-        if "altitude" in ride.columns
-        else np.zeros_like(lat)
+        ride["altitude"].to_numpy(dtype=float) if "altitude" in ride.columns else np.zeros_like(lat)
     )
     n = len(lat)
     if n < 2:
@@ -83,9 +81,7 @@ def derive_segments(
     boundary_idx[-1] = n - 1
 
     sensor_cols = [
-        c
-        for c in ("speed", "power", "heart_rate", "cadence", "wind_along")
-        if c in ride.columns
+        c for c in ("speed", "power", "heart_rate", "cadence", "wind_along") if c in ride.columns
     ]
     has_surface_col = "surface" in ride.columns
     rows: list[dict[str, object]] = []

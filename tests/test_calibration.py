@@ -115,8 +115,7 @@ def test_nuts_recovers_truth_on_synthetic() -> None:
     for k, true_crr in enumerate(truth.true_crr):
         lo, hi = np.quantile(samples["crr_surface"][:, k], [0.025, 0.975])
         assert lo < true_crr < hi, (
-            f"Crr[{truth.surfaces[k]}] truth {true_crr} "
-            f"not in 95% CI [{lo:.5f}, {hi:.5f}]"
+            f"Crr[{truth.surfaces[k]}] truth {true_crr} not in 95% CI [{lo:.5f}, {hi:.5f}]"
         )
 
 

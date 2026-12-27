@@ -144,7 +144,7 @@ def test_winds_along_for_segments_mocked() -> None:
     payload = _mock_payload(
         [f"2025-06-01T0{h}:00" for h in range(6)],
         [4.0] * 6,
-        [0.0] * 6,    # wind from due north
+        [0.0] * 6,  # wind from due north
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
