@@ -22,7 +22,7 @@ Phases 1-6 complete and calibrated on real data. Working end to end:
   position-share formulation that minimizes the worst-positioned rider's normalized power.
 
 2,754 lines of source and 86 tests across 10 files; ruff + mypy + pytest configured in CI
-(ubuntu/windows x py3.11/3.12).
+(ubuntu/windows/macos x py3.11/3.12).
 
 **Known gap:** no held-out predictive-accuracy number has been computed yet. The posteriors are
 calibrated against real rides, but their out-of-sample prediction error is unquantified, so no
@@ -100,7 +100,7 @@ mypy
 pytest --cov=paceline -m "not slow and not network"
 ```
 
-CI runs the same matrix (Linux + Windows × Python 3.11/3.12) on every push.
+CI runs the same matrix (Linux, Windows and macOS × Python 3.11/3.12) on every push.
 
 ## Reference
 
