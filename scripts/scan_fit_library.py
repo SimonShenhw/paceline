@@ -47,7 +47,8 @@ def main() -> None:
     args = parser.parse_args()
 
     rows = []
-    for path in sorted(args.directory.glob("*.fit")):
+    # Files may end in upper-case ".FIT"; glob("*.fit") misses those on macOS and Linux.
+    for path in sorted(p for p in args.directory.glob("*") if p.suffix.lower() == ".fit"):
         info = classify(path)
         if info:
             rows.append(info)
