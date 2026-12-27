@@ -21,7 +21,7 @@ Phases 1-6 complete and calibrated on real data. Working end to end:
 - **Rotation optimization** (CVXPY) - paceline rotation as an LP, extended to the N-rider
   position-share formulation that minimizes the worst-positioned rider's normalized power.
 
-2,754 lines of source and 86 tests across 10 files; ruff + mypy + pytest configured in CI
+About 2,800 lines of source and 86 tests across 10 files; ruff + mypy + pytest configured in CI
 (ubuntu/windows/macos x py3.11/3.12).
 
 **Known gap:** no held-out predictive-accuracy number has been computed yet. The posteriors are
@@ -71,16 +71,16 @@ data/           raw / processed (gitignored)
 
 ## Phase plan
 
-| Phase | Weeks | Output | Resume value |
-|------:|:-----:|:-------|:-------------|
-| 0 | 1   | data pipeline, EDA on GoldenCheetah OpenData | infra |
-| 1 | 2-3 | Martin 1998 forward/inverse model, JAX migration | infra |
-| 2 | 3-4 | hierarchical Bayes Crr / CdA estimation | **gold** |
-| 3 | 5   | Open-Meteo + segment-bearing wind projection | infra |
-| 4 | 6   | multi-rider CVXPY rotation, drafting model | **gold** |
-| 5 | 7   | FastAPI + PostGIS routes, calibration jobs | infra |
-| 6 | 8-9 | Streamlit dashboard (then optional Taro mini-program) | demo |
-| 7 | 10  | README, Medium write-up, live demo | distribution |
+| Phase | Weeks | Output |
+|------:|:-----:|:-------|
+| 0 | 1   | data pipeline, EDA on GoldenCheetah OpenData |
+| 1 | 2-3 | Martin 1998 forward/inverse model, JAX migration |
+| 2 | 3-4 | hierarchical Bayes Crr / CdA estimation |
+| 3 | 5   | Open-Meteo + segment-bearing wind projection |
+| 4 | 6   | multi-rider CVXPY rotation, drafting model |
+| 5 | 7   | FastAPI + PostGIS routes, calibration jobs |
+| 6 | 8-9 | Streamlit dashboard (then optional Taro mini-program) |
+| 7 | 10  | README, Medium write-up, live demo |
 
 Tag each phase: `git tag v0.<n>.0`.
 
