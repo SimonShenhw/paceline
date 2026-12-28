@@ -54,12 +54,10 @@ def load_fit(path: str | Path) -> pd.DataFrame:
         df["position_long"] = df["position_long"].astype(float) * _SEMI_TO_DEG
         df = df.rename(columns={"position_long": "position_lon"})
 
-    if "enhanced_altitude" in df.columns:
-        df["altitude"] = df["enhanced_altitude"].combine_first(df.get("altitude"))
-        df = df.drop(columns=["enhanced_altitude"])
-    if "enhanced_speed" in df.columns:
-        df["speed"] = df["enhanced_speed"].combine_first(df.get("speed"))
-        df = df.drop(columns=["enhanced_speed"])
+    for name in ("altitude", "speed"):
+        if f"enhanced_{name}" in df.columns:
+            enhanced = df.pop(f"enhanced_{name}")
+            df[name] = enhanced.combine_first(df[name]) if name in df.columns else enhanced
 
     if "timestamp" in df.columns:
         df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
