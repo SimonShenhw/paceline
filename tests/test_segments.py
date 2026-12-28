@@ -123,3 +123,37 @@ def test_derive_segments_short_ride_returns_one_row() -> None:
 def test_derive_segments_empty_or_missing_columns() -> None:
     assert derive_segments(pd.DataFrame()).empty
     assert derive_segments(pd.DataFrame({"foo": [1, 2, 3]})).empty
+
+
+def test_segments_with_gps_gaps_keep_original_row_positions() -> None:
+    ride = _synthetic_ride(n=65, grade=0.03)
+    ride.loc[ride.index[[0, 22]], "position_lat"] = np.nan
+    ride.loc[ride.index[[21, 64]], "position_lon"] = np.nan
+    ride.loc[ride.index[21], ["power", "speed"]] = [900, 5]
+    valid = np.flatnonzero(ride[["position_lat", "position_lon"]].notna().all(axis=1))
+    expected = derive_segments(ride.iloc[valid])
+    for col in ("start_idx", "end_idx"):
+        expected[col] = valid[expected[col]]
+    # Rows without GPS still have power and speed, so they count towards the means.
+    rows = list(zip(expected["start_idx"], expected["end_idx"], strict=True))
+    for col in ("power", "speed"):
+        expected[f"mean_{col}"] = [ride[col].iloc[a : b + 1].mean() for a, b in rows]
+    assert expected["mean_power"].max() > 200 and expected["mean_speed"].min() < 10
+    pd.testing.assert_frame_equal(derive_segments(ride), expected, check_exact=True)
+
+
+def test_long_gps_gap_does_not_repeat_segments() -> None:
+    ride = _synthetic_ride(n=751)
+    lat = ride.columns.get_loc("position_lat")
+    ride.iloc[20:95, lat] = np.nan
+    ride.iloc[96:107, lat] = np.nan
+    segs = derive_segments(ride, target_length_m=300)
+    assert segs["start_idx"].iloc[0] == 0 and segs["end_idx"].iloc[-1] == 750
+    assert (segs["start_idx"].to_numpy()[1:] == segs["end_idx"].to_numpy()[:-1]).all()
+
+
+def test_segments_need_two_complete_positions() -> None:
+    ride = _synthetic_ride(n=3)
+    ride.loc[ride.index[0], "position_lat"] = np.nan
+    ride.loc[ride.index[1], "position_lon"] = np.nan
+    assert derive_segments(ride).empty

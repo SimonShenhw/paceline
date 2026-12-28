@@ -45,26 +45,30 @@ def fetch_weather(lat: float, lon: float, start_date: str, end_date: str) -> pd.
         "timezone": "UTC",
     }
     for url in (ARCHIVE_URL, FORECAST_URL):
-        with httpx.Client(timeout=30.0) as client:
-            r = client.get(url, params=params)
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                r = client.get(url, params=params)
             if r.status_code != 200:
                 continue
-            h = r.json().get("hourly", {})
+            h = r.json()["hourly"]
             df = pd.DataFrame(
                 {
-                    "wind_speed_ms": h.get("wind_speed_10m", []),
-                    "wind_dir_from_deg": h.get("wind_direction_10m", []),
-                    "temperature_c": h.get("temperature_2m", []),
-                    "surface_pressure_hpa": h.get("surface_pressure", []),
+                    "wind_speed_ms": h["wind_speed_10m"],
+                    "wind_dir_from_deg": h["wind_direction_10m"],
+                    "temperature_c": h["temperature_2m"],
+                    "surface_pressure_hpa": h["surface_pressure"],
                 },
-                index=pd.DatetimeIndex(
-                    pd.to_datetime(h.get("time", []), utc=True), name="timestamp"
-                ),
+                index=pd.DatetimeIndex(pd.to_datetime(h["time"], utc=True), name="timestamp"),
+                dtype=float,
             )
-            if not df.empty and df["wind_speed_ms"].notna().any():
-                source = "archive" if url == ARCHIVE_URL else "forecast"
-                print(f"  weather source: {source} ({len(df)} hourly records)")
-                return df
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if df.index.hasnans or not df.index.is_unique or not np.isfinite(df).all().all():
+            continue
+        if not df.empty:
+            source = "archive" if url == ARCHIVE_URL else "forecast"
+            print(f"  weather source: {source} ({len(df)} hourly records)")
+            return df
     raise RuntimeError("no weather data from either endpoint")
 
 
@@ -164,7 +168,21 @@ def main() -> None:
     for path, mass in zip(args.paths, masses, strict=True):
         print("=" * 70)
         print(f"ride: {path.name}   (mass = {mass:.1f} kg)")
-        ride = load_fit(path)
+        try:
+            ride = load_fit(path)
+        except Exception as exc:
+            print(f"  skipped: could not read FIT file ({exc})")
+            continue
+
+        required = ("power", "speed", "altitude", "position_lat", "position_lon")
+        missing = [
+            col
+            for col in required
+            if col not in ride or not np.isfinite(pd.to_numeric(ride[col], errors="coerce")).any()
+        ]
+        if missing:
+            print(f"  skipped: missing data for {', '.join(missing)}")
+            continue
         ride = ride[ride["power"].notna() & ride["speed"].notna()]
 
         # Barometric altitude → rolling median kills the 1-2 m jitter that
@@ -173,9 +191,12 @@ def main() -> None:
         ride["altitude"] = ride["altitude"].rolling(15, center=True, min_periods=1).median()
 
         segs = derive_segments(ride, target_length_m=args.segment_m)
+        if segs.empty:
+            print("  skipped: too few usable GPS points to form a segment")
+            continue
         segs = qc_segments(ride, segs, mass)
         if len(segs) < 20:
-            print("  too few clean segments, skipping")
+            print("  skipped: too few clean segments")
             continue
 
         # --- weather -----------------------------------------------------
@@ -186,7 +207,11 @@ def main() -> None:
             lon = float(segs["start_lon"].median())
             day0 = ride.index.min().strftime("%Y-%m-%d")
             day1 = ride.index.max().strftime("%Y-%m-%d")
-            wx = fetch_weather(lat, lon, day0, day1)
+            try:
+                wx = fetch_weather(lat, lon, day0, day1)
+            except RuntimeError:
+                print("  skipped: weather unavailable. Use --no-wind to assume calm conditions.")
+                continue
 
             mid_times = pd.DatetimeIndex(segs["mid_time"])
             angle = np.deg2rad(wx["wind_dir_from_deg"].to_numpy())
@@ -271,6 +296,9 @@ def main() -> None:
                 ),
             }
         )
+
+    if not results:
+        raise SystemExit("No rides could be calibrated.")
 
     if len(results) > 1:
         print("=" * 70)

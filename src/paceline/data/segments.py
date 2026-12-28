@@ -57,14 +57,18 @@ def derive_segments(
     if ride.empty or not required.issubset(ride.columns):
         return pd.DataFrame()
 
-    lat = ride["position_lat"].to_numpy(dtype=float)
-    lon = ride["position_lon"].to_numpy(dtype=float)
-    alt = (
-        ride["altitude"].to_numpy(dtype=float) if "altitude" in ride.columns else np.zeros_like(lat)
-    )
-    n = len(lat)
+    lat = ride["position_lat"].to_numpy(dtype=float, na_value=np.nan)
+    lon = ride["position_lon"].to_numpy(dtype=float, na_value=np.nan)
+    positions = np.flatnonzero(np.isfinite(lat) & np.isfinite(lon))
+    n = len(positions)
     if n < 2:
         return pd.DataFrame()
+    lat, lon = lat[positions], lon[positions]
+    alt = (
+        ride["altitude"].to_numpy(dtype=float)[positions]
+        if "altitude" in ride.columns
+        else np.zeros_like(lat)
+    )
 
     step_m = haversine_m(lat[:-1], lon[:-1], lat[1:], lon[1:])
     cum_m = np.concatenate([[0.0], np.cumsum(step_m)])
@@ -85,14 +89,13 @@ def derive_segments(
     for k in range(n_seg):
         i_lo = int(boundary_idx[k])
         i_hi = int(boundary_idx[k + 1])
-        if i_hi <= i_lo:
-            i_hi = min(i_lo + 1, n - 1)
 
         length = float(cum_m[i_hi] - cum_m[i_lo])
-        if length <= 0:
+        if length <= 0:  # a long GPS gap can put two boundaries on the same point
             continue
         rise = float(alt[i_hi] - alt[i_lo])
-        chunk = ride.iloc[i_lo : i_hi + 1]
+        start, end = int(positions[i_lo]), int(positions[i_hi])
+        chunk = ride.iloc[start : end + 1]  # the sensors keep recording without GPS
 
         if has_surface_col:
             mode = chunk["surface"].mode()
@@ -102,8 +105,8 @@ def derive_segments(
 
         row: dict[str, object] = {
             "segment_id": k,
-            "start_idx": i_lo,
-            "end_idx": i_hi,
+            "start_idx": start,
+            "end_idx": end,
             "length_m": length,
             "slope": rise / length,
             "bearing_deg": initial_bearing_deg(lat[i_lo], lon[i_lo], lat[i_hi], lon[i_hi]),
