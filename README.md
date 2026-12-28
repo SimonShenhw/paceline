@@ -23,8 +23,8 @@ All the phases below are done, and the model is calibrated on real rides:
 - **Rotation optimization** (CVXPY) - paceline rotation as an LP over who rides in which position on
   each segment, for N riders. The demo team is made up; it does not use the calibrated values yet.
 
-About 2,800 lines of source and 86 test functions across 10 files. CI runs ruff, mypy and pytest
-(tests on ubuntu/windows/macos x py3.11/3.12).
+About 2,800 lines of source and 94 test functions across 12 files. CI runs ruff, mypy and pytest
+(tests on ubuntu/windows/macos x py3.12/3.13).
 
 **Known gap:** no held-out predictive-accuracy number has been computed yet. The posteriors are
 calibrated against real rides, but their out-of-sample prediction error is unquantified, so no
@@ -33,7 +33,7 @@ accuracy figure is claimed anywhere in this repo. Quantifying it is the next tas
 ## Quick start
 
 ```powershell
-# 1) Get a Python that JAX/NumPyro support (3.11–3.13). 3.12 is the project default.
+# 1) Use Python 3.12 or 3.13. 3.12 is the project default.
 #    Conda path (recommended — matches the rest of your ML stack):
 conda create -n paceline python=3.12 -y
 conda activate paceline
@@ -98,10 +98,10 @@ Planned, not used yet: GoldenCheetah OpenData (`osf.io/6hfpz`), OpenStreetMap / 
 ```powershell
 ruff check . ; ruff format --check .
 mypy
-pytest --cov=paceline -m "not slow and not network"
+pytest --cov=paceline -m "not network and not gpu"
 ```
 
-On every push and pull request to main, CI runs ruff and mypy on Linux, and pytest on Linux, Windows and macOS with Python 3.11 and 3.12.
+On every push and pull request to main, CI runs ruff and mypy on Linux, and pytest on Linux, Windows and macOS with Python 3.12 and 3.13. CI includes slow tests and skips network and GPU tests.
 
 ## Reference
 
