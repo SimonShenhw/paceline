@@ -85,7 +85,7 @@ def test_exit_when_no_ride_can_be_calibrated(monkeypatch, capsys, fit, client):
     client.get.assert_not_called()
 
 
-def _weather(speeds=(5, 5)) -> httpx.Response:
+def _weather(speeds: tuple[int | None, ...] = (5, 5)) -> httpx.Response:
     return httpx.Response(
         200,
         json={
