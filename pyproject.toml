@@ -3,7 +3,7 @@ name = "paceline"
 version = "0.6.0"
 description = "Physics-informed Bayesian cycling performance prediction with multi-rider rotation optimization"
 readme = "README.md"
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.12,<3.14"
 license = { text = "MIT" }
 authors = [{ name = "Shen Haowei" }]
 keywords = ["cycling", "bayesian", "physics", "optimization", "jax"]
@@ -31,7 +31,7 @@ ml = [
     "jax>=0.4.30",
     "jaxlib>=0.4.30",
     "numpyro>=0.15",
-    "arviz>=0.18",
+    "arviz>=1.0",
     "cvxpy>=1.5",
 ]
 api = [
@@ -70,7 +70,7 @@ packages = ["src/paceline"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -102,7 +102,7 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 strict = true
 warn_unused_configs = true
 warn_redundant_casts = true
