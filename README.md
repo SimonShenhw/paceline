@@ -17,11 +17,13 @@ All the phases below are done, and the model is calibrated on real rides:
 - **Hierarchical Bayesian estimation** (NumPyro / NUTS) - per-ride CdA with partial pooling and one
   shared Crr, **calibrated on 7 real logged rides** with wind-height scaling. The model can also fit
   one Crr per road surface, but that is only tested on synthetic rides.
-  `scripts/calibrate_real_ride.py` writes the trace and posterior plots to `data/processed/figures/`
-  (not in this repo).
+  `scripts/calibrate_real_ride.py` saves trace and posterior plots for each ride in
+  `data/processed/figures/` (not in this repo). With at least two qualifying rides, it adds
+  a joint fit (with a posterior plot) and a hierarchical fit (samples only).
 - **Wind integration** - Open-Meteo wind projected onto per-segment bearing.
-- **Rotation optimization** (CVXPY) - paceline rotation as an LP over who rides in which position on
-  each segment, for N riders. The demo team is made up; it does not use the calibrated values yet.
+- **Rotation optimization** (CVXPY) - an LP for N riders optimizes how each rider splits time
+  among positions on each segment. It doesn't specify the order of rotations.
+  The demo team is made up; it does not use the calibrated values yet.
 
 About 2,800 lines of source and 94 test functions across 12 files. CI runs ruff, mypy and pytest
 (tests on ubuntu/windows/macos x py3.12/3.13).
@@ -42,11 +44,11 @@ conda activate paceline
 #    Windows:       py -3.12 -m venv .venv ; .\.venv\Scripts\Activate.ps1
 #    macOS / Linux: python3.12 -m venv .venv && source .venv/bin/activate
 
-# 2) Install in editable mode with dev + ml extras
+# 2) Install in editable mode with the dev, ml, geo and viz extras
 pip install -U pip
 pip install -e ".[dev,ml,geo,viz]"
 
-# 3) Hooks (commit with this environment activated: the mypy hook uses it)
+# 3) Hooks (need Python 3.12; commit with this environment activated: the mypy hook uses it)
 pre-commit install
 
 # 4) Run tests
@@ -88,8 +90,13 @@ an API and a dashboard.
 
 ## Data sources
 
-- **Open-Meteo** — historical + forecast weather, no API key.
-- **Your own rides** — FIT files with speed and power, in `data/raw/`. GPX files load too, but the loader doesn't read speed, so they can't be calibrated yet.
+- **Open-Meteo** — historical + forecast weather, no API key. Calibration fetches the wind for each
+  ride and skips the ride if that fails; `--no-wind` assumes calm conditions instead.
+- **Your own rides** — FIT files with timestamps, speed, power, altitude and GPS coordinates, in `data/raw/`.
+  A ride needs at least 20 segments (about 300 m each by default) that pass the quality checks.
+  Calibrate one with `python scripts/calibrate_real_ride.py data/raw/morning_ride.fit --mass 96`,
+  where `--mass` is rider, bike and gear in kg (default 96); add `--no-wind` when offline.
+  GPX files load too, but the loader doesn't read speed, so they can't be calibrated yet.
 
 Planned, not used yet: GoldenCheetah OpenData (`osf.io/6hfpz`), OpenStreetMap / Overpass (`surface=*` tags), Copernicus DEM 30 m, Strava API.
 
